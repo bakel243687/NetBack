@@ -1,4 +1,26 @@
-# NetBack alpha 7.2.1 acceptance register
+# NetBack alpha 7.2.2 acceptance register
+
+## Start here
+
+Install the new Debian package and check `dpkg-query -W netback`. Expect `0.1.0~alpha7.2.2`. Use system Python from the extracted NetBack-QA directory. Finish the earlier crash test with its own restore.sh first.
+
+### Isolated learning checks
+
+Run `/usr/bin/python3 learning-check.py` without sudo. This uses simulated adapters and observations, actual NetBack logic and a fresh private SQLite database reopened between attempts. Off and both mocked model transports should show two rollbacks, scores [-1, -1], a suppressed third attempt, two DNS writes and a fresh preview for a changed policy revision. Mock responses deliberately recommend a retry. They cannot authorize one.
+
+Run `/usr/bin/python3 learning-check.py --mode local` with Ollama and qwen2.5:0.5b installed. For a real online response, `/usr/bin/python3 learning-check.py --mode online` sends a synthetic scan to OpenAI with your API key and may incur API charges. Use --model NAME to override either default. An unavailable provider is incomplete. Review each explanation for reachable TCP, failed name lookup, and no invented cause or claimed repair. These probes measure response quality and decision isolation. The model sees aggregate measurements without scores or repair history.
+
+### Live acceptance on the disposable Ubuntu VM
+
+Repeat forced rollback (case 3 below) first. Require rolled_back, matching saved DNS and restored fault. Clean up. Run a fresh `bash inject.sh dns` and keep its exact restore command. After Fault injected, run `/usr/bin/python3 live-learning.py | tee ~/netback-learning.txt` from the VM console. Avoid concurrent repairs. This test uses temporary history, two real DNS applications and a per-link systemd-resolved override to the injected DNS after each healthy change. It needs sudo for resolvectl. Normal NetBack verification must detect each failed OS lookup and confirm rollback. The third attempt has a guard against unexpected writes. Require two checkpoints, two writes, two overrides and suppressed with scores [-1, -1]. If another network event overwrites the override or a check fails, retain the result as incomplete.
+
+Run this injection’s restore.sh even on failure. Confirm both adapters are connected, the test listener is gone and `resolvectl dns enp0s3` shows the original servers. The DNS test service expires in 30 minutes. Expiration alone leaves adapter cleanup to restore.sh.
+
+## Alpha 7.2.1 VM evidence
+
+Forced rollback restored 127.0.0.77, blank saved DNS, failed lookup and dns_drift. The application returned rollback_unverified. The journal shows activation completing about 285 ms after the rollback acknowledgement. The exact mismatch was not recorded. Checkpoint 6 rolled back automatically about 90 seconds after creation during the process-loss test. The observer saw 127.0.0.77 again at 23:17:01 WAT and diagnosis confirmed drift. The final saved-profile recheck and cleanup were not included in the transcript. A previous test unit occupied 127.0.0.77:53.
+
+## Alpha 7.2.1 historical register
 
 ## Recorded results
 
@@ -8,7 +30,7 @@
 | DHCP default-route recovery on Ubuntu 24.04 VM | Live pass. The default route was absent before repair. likely_dhcp → reactivate_dhcp → repaired. Before cleanup the route returned via 10.0.2.2, source 10.0.2.15, metric 100; final diagnosis healthy. History epoch 1796971760, elapsed 12,389 ms, same profile as the DNS run. New lease acquisition and persistent DHCP outage remain unverified. |
 | DNS repair history | Live pass. Profile 1eef7e45-3b9d-3043-bee3-fc5925c90273, epoch 1796971084, 12,434 ms. This is one successful transaction. Earlier preflight refusals were observed. No success-rate estimate. |
 | Dual-interface refusal | Live observed on enp0s3 with enp0s8 active. Diagnosis returned unsupported and repair returned no_safe_action. |
-| Automated tests | 42 passed against Python modules extracted from the Debian package. Verbose results in evidence/packaged-tests.txt. No guest network changes in that suite. |
+| Automated tests | 42 passed against Python modules extracted from the Debian package. Current evidence files refer to 7.2.2. No guest network changes in that suite. |
 | CLI replay | Five saved fixture results under evidence/. Healthy, link down, probable DHCP issue, DNS drift and inconclusive reachability matched expectations. |
 
 ## Changes to track

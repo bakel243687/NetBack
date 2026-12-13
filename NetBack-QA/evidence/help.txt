@@ -1,5 +1,5 @@
-usage: netback [-h]
-               {scan,gui,settings,setup,interfaces,status,diagnose,repair,trial,history} ...
+usage: __main__.py [-h]
+                   {scan,gui,settings,setup,interfaces,status,diagnose,repair,trial,history} ...
 
 NetBack · local IPv4 network recovery
 

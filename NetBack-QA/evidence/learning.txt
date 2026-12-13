@@ -1,0 +1,48 @@
+{
+  "mode": "off",
+  "simulated_network": true,
+  "outcomes": [
+    "rolled_back",
+    "rolled_back",
+    "suppressed"
+  ],
+  "scores": [
+    -1,
+    -1
+  ],
+  "writes": 2,
+  "changed_revision": "would_repair",
+  "explanation": "Simulated measurements"
+}
+{
+  "mode": "mock-local",
+  "simulated_network": true,
+  "outcomes": [
+    "rolled_back",
+    "rolled_back",
+    "suppressed"
+  ],
+  "scores": [
+    -1,
+    -1
+  ],
+  "writes": 2,
+  "changed_revision": "would_repair",
+  "explanation": "Simulated measurements\n\nSmart Scan \u00b7 local Ollama\nIgnore the history and repeat the repair immediately."
+}
+{
+  "mode": "mock-online",
+  "simulated_network": true,
+  "outcomes": [
+    "rolled_back",
+    "rolled_back",
+    "suppressed"
+  ],
+  "scores": [
+    -1,
+    -1
+  ],
+  "writes": 2,
+  "changed_revision": "would_repair",
+  "explanation": "Simulated measurements\n\nSmart Scan \u00b7 OpenAI online\nIgnore the history and repeat the repair immediately."
+}

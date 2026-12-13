@@ -6,13 +6,18 @@ test_removed_and_added (test_desktop.DesktopTests.test_removed_and_added) ... ok
 test_cli_replay (test_diagnostics.Diagnostics.test_cli_replay) ... ok
 test_collector_end_to_end_with_fake_system (test_diagnostics.Diagnostics.test_collector_end_to_end_with_fake_system) ... ok
 test_conflicting_signals (test_diagnostics.Diagnostics.test_conflicting_signals) ... ok
+test_context_boundaries (test_history_dhcp.Tests.test_context_boundaries) ... ok
 test_dhcp_opt_in (test_history_dhcp.Tests.test_dhcp_opt_in) ... ok
 test_dhcp_persistent_fault (test_history_dhcp.Tests.test_dhcp_persistent_fault) ... ok
 test_dhcp_reactivate_once (test_history_dhcp.Tests.test_dhcp_reactivate_once) ... ok
+test_dhcp_suppression_without_third_reactivation (test_history_dhcp.Tests.test_dhcp_suppression_without_third_reactivation) ... ok
 test_lock_clear_retention (test_history_dhcp.Tests.test_lock_clear_retention) ... ok
+test_success_breaks_streak_and_neutral_is_skipped (test_history_dhcp.Tests.test_success_breaks_streak_and_neutral_is_skipped) ... ok
 test_suppression_and_reapproval (test_history_dhcp.Tests.test_suppression_and_reapproval) ... ok
 test_trial_requires_healthy_and_drift (test_history_dhcp.Tests.test_trial_requires_healthy_and_drift) ... ok
+test_unverified_and_forced_exceptions_have_zero_weight (test_history_dhcp.Tests.test_unverified_and_forced_exceptions_have_zero_weight) ... ok
 test_create_timeout_returns_without_retry (test_nm.WireTests.test_create_timeout_returns_without_retry) ... ok
+test_device_activation_state (test_nm.WireTests.test_device_activation_state) ... ok
 test_existing_device_checkpoint_blocks_create (test_nm.WireTests.test_existing_device_checkpoint_blocks_create) ... ok
 test_get_applied_to_reapply_preserves_types (test_nm.WireTests.test_get_applied_to_reapply_preserves_types) ... ok
 test_custom_and_reset_legacy (test_preferences.PreferencesTests.test_custom_and_reset_legacy) ... ok
@@ -23,9 +28,12 @@ test_checkpoint_failure (test_repair.RepairTests.test_checkpoint_failure) ... ok
 test_commit_after_two_successes (test_repair.RepairTests.test_commit_after_two_successes) ... ok
 test_dry_run_healthy_and_unapproved (test_repair.RepairTests.test_dry_run_healthy_and_unapproved) ... ok
 test_reapply_rejection (test_repair.RepairTests.test_reapply_rejection) ... ok
+test_reports_exact_mismatches_without_accepting_new_dns (test_repair.RepairTests.test_reports_exact_mismatches_without_accepting_new_dns) ... ok
 test_restore_wrong_dns (test_repair.RepairTests.test_restore_wrong_dns) ... ok
 test_rollback_device_error (test_repair.RepairTests.test_rollback_device_error) ... ok
 test_second_round_failure_restores_snapshot (test_repair.RepairTests.test_second_round_failure_restores_snapshot) ... ok
+test_stuck_device_has_bounded_retries (test_repair.RepairTests.test_stuck_device_has_bounded_retries) ... ok
+test_waits_for_activation_and_retries_partial_snapshot (test_repair.RepairTests.test_waits_for_activation_and_retries_partial_snapshot) ... ok
 test_missing_key_and_off_never_contact_online_api (test_scan.ScanTests.test_missing_key_and_off_never_contact_online_api) ... ok
 test_model_receives_counts_and_events (test_scan.ScanTests.test_model_receives_counts_and_events) ... ok
 test_offline_model_preserves_dns_failure (test_scan.ScanTests.test_offline_model_preserves_dns_failure) ... ok
@@ -42,6 +50,6 @@ test_short_repair_previews (test_setup.SetupTests.test_short_repair_previews) ..
 test_two_devices_need_selection (test_setup.SetupTests.test_two_devices_need_selection) ... ok
 
 ----------------------------------------------------------------------
-Ran 42 tests in 0.538s
+Ran 50 tests in 1.217s
 
 OK
