@@ -1,1 +1,4 @@
-Alpha 4: 24 automated tests passed, including 6 setup and discovery tests. Packaged CLI smoke-tested outside the source tree. Live Ubuntu setup, repair and rollback require VM validation.
+Alpha 5 verification
+29 automated tests passed. GUI smoke checks used a virtual display and simulated inventory and actions, covering setup, diagnosis, history and adapter removal.
+Debian package built and extracted. Packaged CLI help and DNS drift fixture replay checked. Desktop entry and package version checked.
+Live repair, rollback, desktop authorization and package installation on the user's Ubuntu VM still require guest acceptance tests.

@@ -1,5 +1,22 @@
 # NetBack · Linux IPv4 recovery lab
 
+## Desktop quick start
+
+Install the downloaded package on an Ubuntu desktop with `sudo apt install ~/Downloads/netback-alpha5.deb`. Open **NetBack** from Applications or run `netback gui` as your usual user. The CLI works on a headless guest.
+
+Open **Setup** while the selected wired connection is healthy. Review the trusted DNS servers and connectivity check. Once saved, the GUI and CLI reuse these settings. With two active adapters, inspect their addresses and routes in the interface list. Use a single approved active wired connection for a repair test.
+
+The activity panel records observed changes while the window is open. An adapter disappearing from the system, a present adapter losing carrier, and a connection profile deactivating are separate events. A change between polling intervals may be missed.
+
+| Observed condition | What NetBack can do |
+|---|---|
+| Active DNS differs from trusted settings and lookups fail | Preview and temporarily restore active DNS after checking the approved resolver |
+| DHCP profile has carrier but lacks an IPv4 address or default route | Preview and request one reactivation when DHCP recovery is enabled |
+| Missing adapter or carrier | Explain the observed change so you can check the VM adapter or cable |
+| DNS timeout or unconfirmed approved resolver | Report the evidence; change DNS only when the repair conditions hold |
+| Configured TCP service unreachable, or NetworkManager reports a captive portal | Identify the observation and leave repair to the user |
+| Competing connections or default routes | Show the interfaces and explain why a live repair is unavailable |
+
 ## Everyday use
 
 Install the Debian package, then run these commands from any directory as your usual user:
@@ -18,7 +35,7 @@ NetBack gathers link, IPv4 address, route, TCP and OS resolver evidence on one a
 
 ## Start here
 
-Read **NetBack-Project-Guide.pdf** or its editable Markdown counterpart. The full guide covers setup, the isolated two-VM lab, repair, rollback, history, the hackathon demonstration and remaining validation. The historical DNS-specific acceptance instructions are also in lab/README.md.
+Read **NetBack-Project-Guide.md**. The full guide covers setup, the isolated two-VM lab, repair, rollback, history, the hackathon demonstration and remaining validation. The historical DNS-specific acceptance instructions are also in lab/README.md.
 
     /usr/bin/python3 -m netback diagnose --fixture fixtures/dns-drift.json
     /usr/bin/python3 -m unittest discover -s tests -v

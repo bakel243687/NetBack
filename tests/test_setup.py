@@ -67,7 +67,7 @@ class SetupTests(unittest.TestCase):
                 return '[{"dev":"enp0s3","gateway":"10.0.2.2","metric":100}]'
             if "--active" in args:
                 return UUID + ":802-3-ethernet:enp0s3"
-            return {"GENERAL.TYPE":"ethernet","GENERAL.STATE":"connected" if args[-1]=="enp0s3" else "disconnected","GENERAL.CONNECTION":"lab: profile" if args[-1]=="enp0s3" else ""}[args[3]]
+            return {"IP4.DNS":"192.168.77.1","GENERAL.TYPE":"ethernet","GENERAL.STATE":"connected" if args[-1]=="enp0s3" else "disconnected","GENERAL.CONNECTION":"lab: profile" if args[-1]=="enp0s3" else ""}[args[3]]
         with patch("netback.setup.output", side_effect=system):
             rows = interfaces()
         self.assertEqual(rows[0]["connection"], "lab: profile")

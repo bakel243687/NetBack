@@ -1,5 +1,22 @@
 # NetBack
 
+## Desktop quick start
+
+Install the downloaded package on an Ubuntu desktop with `sudo apt install ~/Downloads/netback-alpha5.deb`. Open **NetBack** from Applications or run `netback gui` as your usual user. The CLI works on a headless guest.
+
+Open **Setup** while the selected wired connection is healthy. Review the trusted DNS servers and connectivity check. Once saved, the GUI and CLI reuse these settings. With two active adapters, inspect their addresses and routes in the interface list. Use a single approved active wired connection for a repair test.
+
+The activity panel records observed changes while the window is open. An adapter disappearing from the system, a present adapter losing carrier, and a connection profile deactivating are separate events. A change between polling intervals may be missed.
+
+| Observed condition | What NetBack can do |
+|---|---|
+| Active DNS differs from trusted settings and lookups fail | Preview and temporarily restore active DNS after checking the approved resolver |
+| DHCP profile has carrier but lacks an IPv4 address or default route | Preview and request one reactivation when DHCP recovery is enabled |
+| Missing adapter or carrier | Explain the observed change so you can check the VM adapter or cable |
+| DNS timeout or unconfirmed approved resolver | Report the evidence; change DNS only when the repair conditions hold |
+| Configured TCP service unreachable, or NetworkManager reports a captive portal | Identify the observation and leave repair to the user |
+| Competing connections or default routes | Show the interfaces and explain why a live repair is unavailable |
+
 ## Everyday use
 
 Install the Debian package, then run these commands from any directory as your usual user:
@@ -13,7 +30,7 @@ Install the Debian package, then run these commands from any directory as your u
 
 Run setup while the connection is healthy. Choose your Ethernet profile and an Internet or isolated lab check. Confirm the displayed DNS servers only if they are trusted. DHCP repair is a separate opt-in. Setup saves one profile per user; rerunning it replaces the selection only after confirmation. A changed profile UUID requires setup again. Multiple active connections remain unsupported for live diagnosis/repair. Saved settings are used by status, diagnose, repair and trial dns. Explicit --device and --policy options still work. During manual fault injection, run setup before breaking the network. Diagnose and verify the repair before running the fault script's cleanup.
 
-## Project guide • Linux lab edition • 0.1 alpha 4
+## Project guide • Linux lab edition • 0.1 alpha 5
 
 A laptop can show a connected interface while every hostname fails to resolve. NetBack checks whether a known TCP service still responds, compares the active DNS settings with an approved policy, then tries one local repair. For an active DHCP profile with carrier and a missing address or default route, it can request one reactivation instead.
 
@@ -118,7 +135,7 @@ Look for dns_drift, would_repair, repaired and then an independent healthy diagn
     sudo nmcli con up netback-client
 
 ### Force unsuccessful verification
-Copy client.toml to negative.toml and change only hostname to absent.lab.test, an unserved name. With the alternate resolver active, first confirm dns_drift using this policy. Run repair --apply with the negative policy. Both resolvers should fail the canary. Expect rolled_back only if NetBack confirms restoration of the prior settings and baseline. Compare active DNS, saved DNS and a new diagnosis. rollback_unverified means restoration could not be confirmed.
+Copy client.toml to negative.toml and change the hostname to absent.lab.test. If the approved resolver cannot confirm the expected address, expect resolver_unconfirmed. Preview should return no_safe_action. Check that active and saved DNS still match their pre-test values.
 
 ### Healthy-baseline trial
 To exercise trial dns, use two lab resolvers that both serve the expected canary. Start with a working active resolver different from the approved one. For the supplied fixture, stop only the alternate DNS process, restart it with the additional argument --address=/canary.lab.test/192.168.77.1 (append it to the dnsmasq command in a temporary copy of the launcher). Confirm healthy and drift true. Then run:
@@ -157,7 +174,7 @@ Each invocation starts with fresh evidence. NetBack stores the action, profile U
     nb history --last 10 --json
     nb history --clear
 
-To demonstrate suppression, repeat the negative DNS test twice with the same policy, device and initial state. A third invocation should say suppressed if both failures were verified. Reapproval under a changed policy creates a new context. Use the same OS account throughout the demo. History is under XDG_STATE_HOME/netback or ~/.local/state/netback.
+The unit suite exercises suppression after repeated verified failures. A preflight refusal does not count as a failed repair. Inspect history under XDG_STATE_HOME/netback or ~/.local/state/netback.
 
 <!-- page -->
 ## 05 / Validate, demonstrate and distribute
@@ -181,7 +198,7 @@ Show one healthy live capture, reproduce DNS drift, preview the repair, then sho
 The CLI runs from source. The bundled package adds the netback command using Debian's system Python. Test it in a fresh disposable Debian guest with dependencies available. Run the installed command outside the extracted source directory. A full installation and upgrade lifecycle still needs guest validation.
 
     (cd dist && sha256sum -c SHA256SUMS)
-    sudo apt install ./dist/netback_0.1.0~alpha4_all.deb
+    sudo apt install ./dist/netback_0.1.0~alpha5_all.deb
     (cd /tmp && netback --help)
     sudo apt remove netback
     # Rebuild from source with dpkg-deb:

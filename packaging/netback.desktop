@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=NetBack
+Comment=Diagnose connections and verify network repairs
+Exec=netback gui
+Icon=network-wired
+Terminal=false
+Categories=System;Network;

@@ -57,10 +57,10 @@ Use the guest's /usr/bin/python3 and install python3-gi with the template depend
         nmcli -g ipv4.ignore-auto-dns,ipv4.dns con show netback-client
         nmcli con up netback-client
 
-3. Force failed verification. Copy lab/policy.toml to lab/negative.toml. Change only hostname to absent.lab.test, which neither fixture resolver serves. Confirm the copied policy produces dns_drift before running repair. A successful rollback exits 1 because recovery failed. Check that active DNS and saved DNS both still show .2 and the TCP service still responds.
+3. Test the preflight check. Copy lab/policy.toml to lab/negative.toml and set its hostname to absent.lab.test. Expect resolver_unconfirmed and no_safe_action when the approved resolver cannot supply the expected answer. Compare active and saved DNS before and after.
 
         /usr/bin/python3 -m netback diagnose --device enp0s3 --policy lab/negative.toml --json
-        /usr/bin/python3 -m netback repair --device enp0s3 --policy lab/negative.toml --apply --json
+        /usr/bin/python3 -m netback repair --device enp0s3 --policy lab/negative.toml --dry-run --json
         nmcli -g IP4.DNS dev show enp0s3
         nmcli -g ipv4.ignore-auto-dns,ipv4.dns con show netback-client
 

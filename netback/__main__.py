@@ -18,6 +18,7 @@ from .rules import Evidence, classify
 def main():
     cli = argparse.ArgumentParser(description="NetBack · local IPv4 network recovery")
     commands = cli.add_subparsers(dest="command", required=True)
+    commands.add_parser("gui", help="open the desktop app")
     commands.add_parser("setup", help="remember a trusted wired connection")
     listing = commands.add_parser("interfaces", help="list interfaces, addresses, and default routes")
     listing.add_argument("--json", action="store_true")
@@ -48,6 +49,10 @@ def main():
         return
     args = cli.parse_args()
     try:
+        if args.command == "gui":
+            from .gui import main as open_desktop
+            open_desktop()
+            return
         if args.command == "setup":
             setup()
             return

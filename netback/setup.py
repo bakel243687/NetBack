@@ -36,7 +36,12 @@ def interfaces():
             kind, state, connection = field("GENERAL.TYPE"), field("GENERAL.STATE"), field("GENERAL.CONNECTION")
         except ValueError:
             kind, state, connection = link.get("link_type", "unknown"), "unknown", ""
-        rows.append(dict(device=device, type=kind, state=state, connection=connection,
+        try:
+            servers = field("IP4.DNS").splitlines() if ids else []
+        except ValueError:
+            servers = None
+        rows.append(dict(resolvers=servers, device=device, type=kind, state=state, connection=connection,
+                         carrier="LOWER_UP" in link.get("flags", []),
                          profile=ids[0] if len(ids) == 1 else None,
                          addresses=addresses.get(device, []),
                          default_routes=[r for r in defaults if r.get("dev") == device]))
@@ -73,12 +78,7 @@ def setup():
     print("1. Internet test (TCP 1.1.1.1:443 and lookup of a.root-servers.net)")
     print("2. NetBack isolated lab (192.168.77.1:8080 and canary.lab.test)")
     mode = input("Test to use [1]: ").strip() or "1"
-    if mode == "1":
-        endpoint, port, hostname, expected = "1.1.1.1", 443, "a.root-servers.net", "198.41.0.4"
-    elif mode == "2":
-        endpoint, port, hostname, expected = "192.168.77.1", 8080, "canary.lab.test", "192.168.77.1"
-    else:
-        raise ValueError("Choose 1 or 2.")
+    endpoint, port, hostname, expected = probe_settings(mode)
     print(f"Remember {device} ({row['connection']}) with IPv4 DNS {', '.join(servers)}.")
     print("Repair previews changes. Applying one requires --apply.")
     dhcp = input("Also allow DHCP reactivation if the address or route is missing? [y/N] ").strip().lower()
@@ -90,6 +90,23 @@ def setup():
     if input("Trust these DNS settings and save this selection? [y/N] ").strip().lower() not in ("y", "yes"):
         print("Setup cancelled.")
         return
+    save_selection(device, servers, p)
+    print(f"Saved {device}. Run netback diagnose from any folder.")
+    if len([r for r in rows if r["device"] != "lo" and r["profile"]]) > 1:
+        print("Multiple connections are active. Live repair requires a single active interface.")
+
+
+def probe_settings(mode):
+    if mode == "1":
+        endpoint, port, hostname, expected = "1.1.1.1", 443, "a.root-servers.net", "198.41.0.4"
+    elif mode == "2":
+        endpoint, port, hostname, expected = "192.168.77.1", 8080, "canary.lab.test", "192.168.77.1"
+    else:
+        raise ValueError("Choose 1 or 2.")
+    return endpoint, port, hostname, expected
+
+
+def save_selection(device, servers, p):
     # Prevent saving a selection that changed while the user was reading the prompts.
     current = [r for r in interfaces() if r["device"] == device and r["profile"] == p["profile"]]
     if not current or servers != output("nmcli", "-g", "IP4.DNS", "device", "show", device).splitlines():
@@ -103,6 +120,3 @@ def setup():
             os.replace(tmp.name, path)
         finally:
             Path(tmp.name).unlink(missing_ok=True)
-    print(f"Saved {device}. Run netback diagnose from any folder.")
-    if len([r for r in rows if r["device"] != "lo" and r["profile"]]) > 1:
-        print("Multiple connections are active. Live repair requires a single active interface.")

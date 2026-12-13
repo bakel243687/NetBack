@@ -52,13 +52,35 @@ def validate_policy(p):
 
 
 def lookup(p):
-    proc = run("getent", "ahostsv4", p["hostname"].rstrip(".") + ".")
+    try:
+        proc = run("getent", "ahostsv4", p["hostname"].rstrip(".") + ".")
+    except subprocess.TimeoutExpired:
+        return "timeout"
     if proc.returncode == 2:
         return "failed"
     if proc.returncode:
         return "unknown"
     found = {line.split()[0] for line in proc.stdout.splitlines() if line.strip()}
     return "expected" if found == {p["expected"]} else "unexpected"
+
+
+def approved_lookup(policy, device, source):
+    """Check the approved primary resolver over the selected IPv4 path."""
+    server = policy["resolvers"][0]
+    route, = json.loads(output("ip", "-j", "-4", "route", "get", server))
+    if route.get("dev") != device:
+        return "unverified"
+    proc = run("dig", "-4", "-b", source, "@" + server, policy["hostname"].rstrip(".") + ".",
+               "A", "+time=1", "+tries=1", "+noall", "+answer", "+comments")
+    if proc.returncode == 9:
+        return "no_reply"
+    if proc.returncode:
+        return "unverified"
+    if not re.search(r"status: NOERROR,", proc.stdout):
+        return "negative"
+    records = [line.split() for line in proc.stdout.splitlines() if not line.startswith(";")]
+    addresses = {r[4] for r in records if len(r) == 5 and r[2:4] == ["IN", "A"]}
+    return "expected" if addresses == {policy["expected"]} else "unexpected"
 
 
 def collect(device, policy):
@@ -92,6 +114,13 @@ def collect(device, policy):
             e.notes.append("Active connections: " + ", ".join(names) +
                            ". This version needs a single active interface and at most one default route.")
             return e
+        try:
+            connectivity = output("nmcli", "networking", "connectivity")
+        except ValueError:
+            connectivity = "unknown"
+        e.portal = None if connectivity == "unknown" else connectivity == "portal"
+        if e.portal:
+            return e
         e.dhcp = nm("ipv4.method", "connection", "show", "uuid", e.profile) == "auto"
         addrs, = ip("-4", "addr", "show", "dev", device)
         usable = [a["local"] for a in addrs["addr_info"] if a.get("scope") == "global"
@@ -109,13 +138,19 @@ def collect(device, policy):
             e.notes.append("The probe route could not be tied to the selected interface.")
             return e
         e.drift = e.resolvers != policy["resolvers"]
-        with socket.create_connection((policy["endpoint"], policy["port"]), timeout=2,
-                                      source_address=(route["prefsrc"], 0)):
-            e.tcp = True
+        try:
+            with socket.create_connection((policy["endpoint"], policy["port"]), timeout=2,
+                                          source_address=(route["prefsrc"], 0)):
+                e.tcp = True
+        except OSError:
+            e.tcp = False
         first = lookup(policy)
-        e.dns = lookup(policy) if first == "failed" else first
-        if first == "failed" and e.dns != first:
+        e.dns = first
+        if first in ("failed", "timeout") and lookup(policy) != first:
             e.dns = "unknown"
+        e.approved_dns = "unverified"
+        if e.tcp:
+            e.approved_dns = approved_lookup(policy, device, route["prefsrc"])
         e.supported = False
         if sorted(active_profiles()) == sorted(active):
             e.supported = True

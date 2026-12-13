@@ -38,10 +38,12 @@ class Diagnostics(unittest.TestCase):
                 if "addr" in args:
                     return '[{"addr_info":[{"scope":"global","local":"192.168.77.50"}]}]'
                 return '[{"dev":"eth0","prefsrc":"192.168.77.50"}]'
+            if args == ("networking", "connectivity"):
+                return "full"
             return {"GENERAL.TYPE": "ethernet", "GENERAL.CON-UUID": p["profile"],
                     "ipv4.method": "auto", "-f": p["profile"] + ":ethernet:eth0",
                     "IP4.DNS": "192.168.77.2"}[args[1]]
-        with patch("netback.collector.output", side_effect=output), patch("socket.create_connection"), \
+        with patch("netback.collector.output", side_effect=output), patch("socket.create_connection"), patch("netback.collector.approved_lookup", return_value="expected"), \
              patch("netback.collector.lookup", side_effect=["failed", "failed", "failed", "expected"]):
             self.assertEqual(classify(collect("eth0", p))[0], "dns_drift")
             self.assertEqual(classify(collect("eth0", p))[0], "inconclusive")
