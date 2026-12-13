@@ -1,0 +1,23 @@
+{
+  "source": "fixture",
+  "evidence": {
+    "device": "enp0s3",
+    "profile": "a89e947a-9a2a-4e66-a6ad-a7f417cb980b",
+    "supported": true,
+    "link": true,
+    "dhcp": true,
+    "address": true,
+    "route": true,
+    "tcp": null,
+    "dns": "unknown",
+    "drift": false,
+    "notes": [],
+    "resolvers": null,
+    "addresses": null,
+    "default_gateways": null,
+    "approved_dns": null,
+    "portal": null
+  },
+  "diagnosis": "inconclusive",
+  "reason": "IPv4 connectivity to the configured TCP service has not been established."
+}

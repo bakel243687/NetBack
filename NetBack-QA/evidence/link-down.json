@@ -1,0 +1,23 @@
+{
+  "source": "fixture",
+  "evidence": {
+    "device": "enp0s3",
+    "profile": "a89e947a-9a2a-4e66-a6ad-a7f417cb980b",
+    "supported": true,
+    "link": false,
+    "dhcp": true,
+    "address": false,
+    "route": false,
+    "tcp": null,
+    "dns": "unknown",
+    "drift": null,
+    "notes": [],
+    "resolvers": null,
+    "addresses": null,
+    "default_gateways": null,
+    "approved_dns": null,
+    "portal": null
+  },
+  "diagnosis": "link_down",
+  "reason": "The selected interface reports no carrier."
+}

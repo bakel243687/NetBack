@@ -1,0 +1,15 @@
+usage: netback [-h]
+               {scan,gui,settings,setup,interfaces,status,diagnose,repair,trial,history} ...
+
+NetBack · local IPv4 network recovery
+
+positional arguments:
+  {scan,gui,settings,setup,interfaces,status,diagnose,repair,trial,history}
+    scan                check system IPv4 connectivity and DNS without setup
+    gui                 open the desktop app
+    settings            edit or restore default DNS and DHCP repair choices
+    setup               remember a trusted wired connection
+    interfaces          list interfaces, addresses, and default routes
+
+options:
+  -h, --help            show this help message and exit
