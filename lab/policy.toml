@@ -5,3 +5,5 @@ port = 8080
 hostname = "canary.lab.test"
 expected = "192.168.77.1"
 resolvers = ["192.168.77.1"]
+# Enable only on the disposable wired VM after collecting live baseline and drift.
+# repair_device = "enp0s3"

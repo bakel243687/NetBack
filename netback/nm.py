@@ -1,0 +1,57 @@
+"""NetworkManager operations on the system bus. GI is optional for observation."""
+import ipaddress
+import sys
+
+NM = "org.freedesktop.NetworkManager"
+ROOT = "/org/freedesktop/NetworkManager"
+DEVICE = NM + ".Device"
+
+
+class NetworkManager:
+    def __init__(self, device):
+        from gi.repository import Gio, GLib
+        self.gio = Gio
+        self.variant = GLib.Variant
+        self.bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+        self.path = self.call(ROOT, NM, "GetDeviceByIpIface", "(s)", (device,)).unpack()[0]
+
+    def call(self, path, interface, method, signature, args):
+        return self.bus.call_sync(NM, path, interface, method, self.variant(signature, args),
+                                  None, self.gio.DBusCallFlags.NONE, 4000, None)
+
+    def snapshot(self):
+        reply = self.call(self.path, DEVICE, "GetAppliedConnection", "(u)", (0,))
+        settings = {}
+        # Keep each property's GVariant type, including nested and empty arrays.
+        groups = reply.get_child_value(0)
+        for i in range(groups.n_children()):
+            entry = groups.get_child_value(i)
+            fields = entry.get_child_value(1)
+            props = {}
+            for j in range(fields.n_children()):
+                item = fields.get_child_value(j)
+                props[item.get_child_value(0).unpack()] = item.get_child_value(1).get_variant()
+            settings[entry.get_child_value(0).unpack()] = props
+        return settings, reply.get_child_value(1).unpack()
+
+    def checkpoint(self):
+        return self.call(ROOT, NM, "CheckpointCreate", "(aouu)", ([self.path], 90, 0)).unpack()[0]
+
+    def apply(self, settings, version, servers):
+        settings = {group: dict(props) for group, props in settings.items()}
+        ip4 = settings["ipv4"]
+        if "dns-data" in ip4:
+            ip4.pop("dns", None)
+            ip4["dns-data"] = self.variant("as", servers)
+        else:
+            values = [int.from_bytes(ipaddress.IPv4Address(s).packed, sys.byteorder) for s in servers]
+            ip4["dns"] = self.variant("au", values)
+        ip4["ignore-auto-dns"] = self.variant("b", True)
+        self.call(self.path, DEVICE, "Reapply", "(a{sa{sv}}tu)", (settings, version, 0))
+
+    def commit(self, checkpoint):
+        self.call(ROOT, NM, "CheckpointDestroy", "(o)", (checkpoint,))
+
+    def rollback(self, checkpoint):
+        result, = self.call(ROOT, NM, "CheckpointRollback", "(o)", (checkpoint,)).unpack()
+        return result.get(self.path) == 0

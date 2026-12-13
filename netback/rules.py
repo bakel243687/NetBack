@@ -15,6 +15,7 @@ class Evidence:
     dns: str = "unknown"
     drift: bool | None = None
     notes: list[str] = field(default_factory=list)
+    resolvers: list[str] | None = None
 
 
 def classify(e):

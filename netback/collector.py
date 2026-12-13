@@ -61,18 +61,22 @@ def collect(device, policy):
         return output("nmcli", "-g", field, *query)
     def ip(*args):
         return json.loads(output("ip", "-j", *args))
+    def active_profiles():
+        rows = output("nmcli", "-t", "-f", "UUID,TYPE,DEVICE", "connection", "show", "--active").splitlines()
+        return [row.split(":", 2) for row in rows]
     try:
         link, = ip("link", "show", "dev", device)
         e.link = "LOWER_UP" in link["flags"]
         if nm("GENERAL.TYPE", "device", "show", device) != "ethernet":
             e.notes.append("Only Ethernet is supported in this milestone.")
             return e
-        e.profile = nm("GENERAL.CON-UUID", "device", "show", device)
+        active = active_profiles()
+        selected = [u for u, _, dev in active if dev == device]
+        e.profile = selected[0] if len(selected) == 1 else ""
         if not policy or e.profile != policy["profile"]:
             e.notes.append("Supply the policy for the active profile UUID.")
             return e
-        active = output("nmcli", "-t", "-f", "UUID,TYPE,DEVICE", "connection", "show", "--active").splitlines()
-        other = [row for row in active if row.split(":")[-1] != "lo" and row.split(":")[0] != e.profile]
+        other = [dev for _, _, dev in active if dev not in ("lo", device)]
         defaults = ip("-4", "route", "show", "default")
         if other or len(defaults) > 1 or any(r.get("dev") != device for r in defaults):
             e.notes.append("Another active connection or competing default route was observed.")
@@ -91,6 +95,7 @@ def collect(device, policy):
             e.notes.append("The probe route could not be tied to the selected interface.")
             return e
         servers = nm("IP4.DNS", "device", "show", device).splitlines()
+        e.resolvers = servers
         e.drift = servers != policy["resolvers"]
         with socket.create_connection((policy["endpoint"], policy["port"]), timeout=2,
                                       source_address=(route["prefsrc"], 0)):
@@ -100,7 +105,7 @@ def collect(device, policy):
         if first == "failed" and e.dns != first:
             e.dns = "unknown"
         e.supported = False
-        if nm("GENERAL.CON-UUID", "device", "show", device) == e.profile:
+        if sorted(active_profiles()) == sorted(active):
             e.supported = True
         else:
             e.notes.append("Profile changed during observation.")
