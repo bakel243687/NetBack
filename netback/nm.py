@@ -13,11 +13,13 @@ class NetworkManager:
         self.gio = Gio
         self.variant = GLib.Variant
         self.bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+        self.device = device
         self.path = self.call(ROOT, NM, "GetDeviceByIpIface", "(s)", (device,)).unpack()[0]
 
     def call(self, path, interface, method, signature, args):
+        timeout_ms = 25000 if method == "CheckpointCreate" else 4000
         return self.bus.call_sync(NM, path, interface, method, self.variant(signature, args),
-                                  None, self.gio.DBusCallFlags.NONE, 4000, None)
+                                  None, self.gio.DBusCallFlags.NONE, timeout_ms, None)
 
     def snapshot(self):
         reply = self.call(self.path, DEVICE, "GetAppliedConnection", "(u)", (0,))
@@ -35,7 +37,19 @@ class NetworkManager:
         return settings, reply.get_child_value(1).unpack()
 
     def checkpoint(self):
-        return self.call(ROOT, NM, "CheckpointCreate", "(aouu)", ([self.path], 90, 0)).unpack()[0]
+        def prop(path, interface, name):
+            return self.call(path, "org.freedesktop.DBus.Properties", "Get", "(ss)",
+                             (interface, name)).unpack()[0]
+
+        for existing in prop(ROOT, NM, "Checkpoints"):
+            if self.path in prop(existing, NM + ".Checkpoint", "Devices"):
+                raise RuntimeError(f"{self.device} is covered by {existing}. Wait for that checkpoint "
+                                   "to finish before retrying. No repair was applied.")
+        try:
+            return self.call(ROOT, NM, "CheckpointCreate", "(aouu)", ([self.path], 90, 0)).unpack()[0]
+        except Exception as exc:
+            raise RuntimeError(f"CheckpointCreate was not confirmed ({exc}). No repair was applied. "
+                               "A checkpoint may still exist. Wait for it to clear before retrying.") from exc
 
     def apply(self, settings, version, servers):
         settings = {group: dict(props) for group, props in settings.items()}

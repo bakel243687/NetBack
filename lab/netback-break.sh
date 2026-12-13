@@ -87,12 +87,26 @@ sudo nmcli -w 15 device disconnect "$other"
 python3 - "$dev" "$probe" "$port" "$name" "$expected" <<'PYBASE' | tee "$out/baseline.txt"
 import json, socket, subprocess, sys, time
 dev, probe, port, name, expected = sys.argv[1:]
-route, = json.loads(subprocess.check_output(["ip","-j","-4","route","get",probe]))
-if route.get("dev") != dev or not route.get("prefsrc"):
-    raise SystemExit("TCP probe does not route via the test interface")
-with socket.create_connection((probe,int(port)), timeout=3, source_address=(route["prefsrc"],0)):
-    pass
-print(f"TCP passed via {dev} ({route['prefsrc']}) to {probe}:{port}")
+tcp_ok = False
+for attempt in range(1, 4):
+    try:
+        raw = subprocess.check_output(["ip", "-j", "-4", "route", "get", probe], text=True, timeout=3)
+        route, = json.loads(raw)
+        print(f"Route {attempt}: {route}", flush=True)
+        source = route.get("prefsrc")
+        if route.get("dev") != dev or not source:
+            raise ValueError(f"Expected a route through {dev} with a source address")
+        with socket.create_connection((probe, int(port)), timeout=4, source_address=(source, 0)):
+            tcp_ok = True
+        print(f"TCP passed via {dev} ({source}) to {probe}:{port}")
+        break
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        print(f"TCP attempt {attempt}/3 to {probe}:{port}: {exc}", flush=True)
+        if attempt < 3:
+            time.sleep(1)
+if not tcp_ok:
+    print("Baseline TCP failed on all three attempts. DNS was not tested. No fault injected.")
+    sys.exit(1)
 healthy = False
 for attempt in range(1, 4):
     try:
