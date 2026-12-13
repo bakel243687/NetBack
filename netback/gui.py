@@ -11,7 +11,7 @@ from tkinter import filedialog, messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 
 from .activity import changes
-from .collector import collect, load_policy, output, validate_policy
+from .collector import collect, load_policy, output, parse_resolvers, validate_policy
 from .history import History
 from .repair import repair
 from .rules import Evidence, classify
@@ -281,7 +281,7 @@ class Desktop:
                     self.result.set(f"Ready to diagnose {dev}")
                     self.log("Saved trusted settings for " + dev + ".")
                 self.task("Saving setup…",save,saved)
-            self.task("Reading active DNS servers…", lambda:output("nmcli","-g","IP4.DNS","device","show",dev).splitlines(),approve)
+            self.task("Reading active DNS servers…", lambda:parse_resolvers(output("nmcli","-g","IP4.DNS","device","show",dev)),approve)
         ttk.Button(form,text="Review settings",command=review).pack(anchor="e")
 
 

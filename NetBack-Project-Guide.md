@@ -2,7 +2,7 @@
 
 ## Desktop quick start
 
-Install the downloaded package on an Ubuntu desktop with `sudo apt install ~/Downloads/netback-alpha5.deb`. Open **NetBack** from Applications or run `netback gui` as your usual user. The CLI works on a headless guest.
+Install the downloaded package on an Ubuntu desktop with `sudo apt install ~/Downloads/netback-alpha5.1.deb`. Open **NetBack** from Applications or run `netback gui` as your usual user. The CLI works on a headless guest.
 
 Open **Setup** while the selected wired connection is healthy. Review the trusted DNS servers and connectivity check. Once saved, the GUI and CLI reuse these settings. With two active adapters, inspect their addresses and routes in the interface list. Use a single approved active wired connection for a repair test.
 
@@ -30,7 +30,7 @@ Install the Debian package, then run these commands from any directory as your u
 
 Run setup while the connection is healthy. Choose your Ethernet profile and an Internet or isolated lab check. Confirm the displayed DNS servers only if they are trusted. DHCP repair is a separate opt-in. Setup saves one profile per user; rerunning it replaces the selection only after confirmation. A changed profile UUID requires setup again. Multiple active connections remain unsupported for live diagnosis/repair. Saved settings are used by status, diagnose, repair and trial dns. Explicit --device and --policy options still work. During manual fault injection, run setup before breaking the network. Diagnose and verify the repair before running the fault script's cleanup.
 
-## Project guide • Linux lab edition • 0.1 alpha 5
+## Project guide • Linux lab edition • 0.1 alpha 5.1
 
 A laptop can show a connected interface while every hostname fails to resolve. NetBack checks whether a known TCP service still responds, compares the active DNS settings with an approved policy, then tries one local repair. For an active DHCP profile with carrier and a missing address or default route, it can request one reactivation instead.
 
@@ -198,7 +198,7 @@ Show one healthy live capture, reproduce DNS drift, preview the repair, then sho
 The CLI runs from source. The bundled package adds the netback command using Debian's system Python. Test it in a fresh disposable Debian guest with dependencies available. Run the installed command outside the extracted source directory. A full installation and upgrade lifecycle still needs guest validation.
 
     (cd dist && sha256sum -c SHA256SUMS)
-    sudo apt install ./dist/netback_0.1.0~alpha5_all.deb
+    sudo apt install ./dist/netback_0.1.0~alpha5.1_all.deb
     (cd /tmp && netback --help)
     sudo apt remove netback
     # Rebuild from source with dpkg-deb:

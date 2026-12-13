@@ -27,6 +27,11 @@ def output(name, *args):
     return result.stdout.strip()
 
 
+def parse_resolvers(value):
+    """Decode nmcli IPv4 DNS lists, preserving resolver priority."""
+    return [str(ipaddress.IPv4Address(item)) for item in value.replace("|", " ").split()]
+
+
 def load_policy(path):
     with open(path, "rb") as stream:
         p = tomllib.load(stream)["lab"]
@@ -130,7 +135,7 @@ def collect(device, policy):
         e.address = bool(usable)
         e.route = bool(defaults)
         e.supported = True
-        e.resolvers = nm("IP4.DNS", "device", "show", device).splitlines()
+        e.resolvers = parse_resolvers(nm("IP4.DNS", "device", "show", device))
         if not all((e.link, e.address, e.route)):
             return e
         route, = ip("-4", "route", "get", policy["endpoint"])

@@ -5,7 +5,7 @@ import re
 import tempfile
 from pathlib import Path
 
-from .collector import output, validate_policy
+from .collector import output, parse_resolvers, validate_policy
 
 
 def settings_path():
@@ -37,7 +37,7 @@ def interfaces():
         except ValueError:
             kind, state, connection = link.get("link_type", "unknown"), "unknown", ""
         try:
-            servers = field("IP4.DNS").splitlines() if ids else []
+            servers = parse_resolvers(field("IP4.DNS")) if ids else []
         except ValueError:
             servers = None
         rows.append(dict(resolvers=servers, device=device, type=kind, state=state, connection=connection,
@@ -72,7 +72,7 @@ def setup():
             raise ValueError("Choose one of the listed numbers.")
         row = choices[int(selection)-1]
     device = row["device"]
-    servers = output("nmcli", "-g", "IP4.DNS", "device", "show", device).splitlines()
+    servers = parse_resolvers(output("nmcli", "-g", "IP4.DNS", "device", "show", device))
     if not servers:
         raise ValueError("No active IPv4 DNS servers to remember. Set up while DNS is working.")
     print("1. Internet test (TCP 1.1.1.1:443 and lookup of a.root-servers.net)")
@@ -109,7 +109,7 @@ def probe_settings(mode):
 def save_selection(device, servers, p):
     # Prevent saving a selection that changed while the user was reading the prompts.
     current = [r for r in interfaces() if r["device"] == device and r["profile"] == p["profile"]]
-    if not current or servers != output("nmcli", "-g", "IP4.DNS", "device", "show", device).splitlines():
+    if not current or servers != parse_resolvers(output("nmcli", "-g", "IP4.DNS", "device", "show", device)):
         raise ValueError("The active connection changed. Run setup again.")
     path = settings_path()
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)

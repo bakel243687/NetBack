@@ -34,6 +34,17 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(before, settings_path().read_bytes())
         self.assertEqual(settings_path().stat().st_mode & 0o777, 0o600)
 
+    def test_setup_preserves_three_resolvers_across_nmcli_formats(self):
+        servers = ["1.1.1.1", "10.136.210.190", "10.134.72.210"]
+        readings = [" | ".join(servers), "\n".join(servers)]
+        with patch("netback.setup.interfaces", return_value=[ROW]), patch(
+            "netback.setup.output", side_effect=readings
+        ), patch("builtins.input", side_effect=["1", "n", "yes"]):
+            setup()
+        policy = load_policy(settings_path())
+        self.assertEqual(policy["resolvers"], servers)
+        self.assertFalse(policy["allow_dhcp"])
+
     def test_short_diagnose_command(self):
         self.enroll()
         p = load_policy(settings_path())

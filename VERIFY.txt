@@ -1,3 +1,5 @@
+Alpha 5.1 update: 30 automated tests passed. Setup tests also passed against the extracted Debian package, including enrollment with the three DNS servers from the Ubuntu report. Live validation on that guest remains pending.
+
 Alpha 5 verification
 29 automated tests passed. GUI smoke checks used a virtual display and simulated inventory and actions, covering setup, diagnosis, history and adapter removal.
 Debian package built and extracted. Packaged CLI help and DNS drift fixture replay checked. Desktop entry and package version checked.
