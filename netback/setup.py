@@ -5,7 +5,7 @@ import re
 import tempfile
 from pathlib import Path
 
-from .collector import output, parse_resolvers, validate_policy
+from .collector import approved_lookup, output, parse_resolvers, validate_policy
 
 
 def settings_path():
@@ -111,6 +111,10 @@ def save_selection(device, servers, p):
     current = [r for r in interfaces() if r["device"] == device and r["profile"] == p["profile"]]
     if not current or servers != parse_resolvers(output("nmcli", "-g", "IP4.DNS", "device", "show", device)):
         raise ValueError("The active connection changed. Run setup again.")
+    if approved_lookup(p, device) != "expected":
+        raise ValueError(f"Settings were not saved. DNS server {servers[0]} must return "
+                         f"{p['expected']} for {p['hostname']} through {device}. "
+                         "Restore working DNS and try again.")
     path = settings_path()
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as tmp:

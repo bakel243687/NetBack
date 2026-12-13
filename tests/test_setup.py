@@ -18,6 +18,7 @@ ROW = dict(device="enp0s3", type="ethernet", connection="test", profile=UUID, ad
 
 class SetupTests(unittest.TestCase):
     def setUp(self):
+        self.primary = self.enterContext(patch("netback.setup.approved_lookup", return_value="expected"))
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.enterContext(patch.dict(os.environ, XDG_CONFIG_HOME=directory.name, XDG_STATE_HOME=directory.name))
@@ -26,6 +27,19 @@ class SetupTests(unittest.TestCase):
     def enroll(self, confirm="yes"):
         with patch("netback.setup.interfaces", return_value=[ROW]), patch("netback.setup.output", return_value="1.1.1.1"), patch("builtins.input", side_effect=["1", "yes", confirm]):
             setup()
+
+    def test_failed_primary_keeps_previous_settings(self):
+        self.enroll()
+        before = settings_path().read_bytes()
+        for outcome in ("negative", "unverified", "no_reply", "unexpected"):
+            self.primary.return_value = outcome
+            with patch("netback.setup.interfaces", return_value=[ROW]), patch(
+                "netback.setup.output", return_value="127.0.0.77"
+            ), patch("builtins.input", side_effect=["1", "n", "yes"]), self.assertRaisesRegex(
+                ValueError, "127.0.0.77"
+            ):
+                setup()
+            self.assertEqual(settings_path().read_bytes(), before)
 
     def test_existing_settings_retained_on_cancel(self):
         self.enroll()

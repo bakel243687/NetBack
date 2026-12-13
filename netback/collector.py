@@ -69,11 +69,14 @@ def lookup(p):
     return "expected" if found == {p["expected"]} else "unexpected"
 
 
-def approved_lookup(policy, device, source):
+def approved_lookup(policy, device, source=None):
     """Check the approved primary resolver over the selected IPv4 path."""
     server = policy["resolvers"][0]
     route, = json.loads(output("ip", "-j", "-4", "route", "get", server))
     if route.get("dev") != device:
+        return "unverified"
+    source = source or route.get("prefsrc")
+    if not source:
         return "unverified"
     proc = run("dig", "-4", "-b", source, "@" + server, policy["hostname"].rstrip(".") + ".",
                "A", "+time=1", "+tries=1", "+noall", "+answer", "+comments")
