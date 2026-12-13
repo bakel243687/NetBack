@@ -62,7 +62,8 @@ sudo nmcli -w 15 device disconnect "$other"
 python3 - "$dev" "$original" "$probe" "$port" "$name" "$expected" "$policy" "$test_case" <<'PY'
 import ipaddress, json, pathlib, subprocess, sys
 dev, uuid, probe, port, name, expected, path, case = sys.argv[1:]
-ips=subprocess.check_output(["nmcli","-g","IP4.DNS","dev","show",dev],text=True).splitlines()
+dns_output = subprocess.check_output(["nmcli", "-g", "IP4.DNS", "dev", "show", dev], text=True)
+ips = dns_output.replace("|", " ").split()
 if not ips: raise SystemExit("No baseline IPv4 resolvers")
 settings=dict(profile=uuid,repair_device=dev,endpoint=str(ipaddress.IPv4Address(probe)),
               port=int(port),hostname=name,expected=str(ipaddress.IPv4Address(expected)),
