@@ -1,4 +1,4 @@
-.TH NETBACK 1 "December 2026" "NetBack 0.1 alpha 7.2"
+.TH NETBACK 1 "December 2026" "NetBack 0.1 alpha 7.2.1"
 .SH NAME
 netback \- inspect and recover a lab NetworkManager IPv4 profile
 .SH SYNOPSIS
@@ -14,7 +14,7 @@ netback \- inspect and recover a lab NetworkManager IPv4 profile
 .B netback history
 [--last COUNT | --clear] [--json]
 .SH QUICK START
-Run netback scan for a read-only host assessment without setup. Use --smart local for Ollama or --smart online for the OpenAI API. Use --model NAME to choose the model. Online mode reads OPENAI_API_KEY or prompts in a terminal. Run netback gui to open the desktop application. Run netback interfaces to list devices and routes. On a healthy network run
+Use netback settings to edit DNS restoration and DHCP recovery for the trusted profile. Run netback scan for a read-only host assessment without setup. Use --smart local for Ollama or --smart online for the OpenAI API. Use --model NAME to choose the model. Online mode reads OPENAI_API_KEY or prompts in a terminal. Run netback gui to open the desktop application. Run netback interfaces to list devices and routes. On a healthy network run
 netback setup once to save a trusted wired profile. Then run netback diagnose,
 netback repair for a preview, and netback repair --apply for a live change.
 The device and policy flags are optional when defaults are saved.

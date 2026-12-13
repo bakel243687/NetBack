@@ -115,6 +115,10 @@ def save_selection(device, servers, p):
         raise ValueError(f"Settings were not saved. DNS server {servers[0]} must return "
                          f"{p['expected']} for {p['hostname']} through {device}. "
                          "Restore working DNS and try again.")
+    write_settings(p)
+
+
+def write_settings(p):
     path = settings_path()
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as tmp:

@@ -25,6 +25,7 @@ def main():
                       help="explain locally with Ollama or send aggregate findings to the OpenAI API")
     scan.add_argument("--model", help="override the Ollama or OpenAI model for this scan")
     commands.add_parser("gui", help="open the desktop app")
+    commands.add_parser("settings", help="edit or restore default DNS and DHCP repair choices")
     commands.add_parser("setup", help="remember a trusted wired connection")
     listing = commands.add_parser("interfaces", help="list interfaces, addresses, and default routes")
     listing.add_argument("--json", action="store_true")
@@ -67,6 +68,10 @@ def main():
         if args.command == "gui":
             from .gui import main as open_desktop
             open_desktop()
+            return
+        if args.command == "settings":
+            from .preferences import edit_cli
+            edit_cli()
             return
         if args.command == "setup":
             setup()
@@ -117,6 +122,8 @@ def main():
                     result = repair(args.device, policy, args.apply, history=log, trial=args.command == "trial")
                 print(json.dumps(result, indent=2) if args.json else result["outcome"] + " — " + result["reason"])
                 if not args.json and result["outcome"] == "would_repair":
+                    if result["reason"] in ("restore_dns", "trial_dns"):
+                        print("Active DNS would be set to", ", ".join(policy["resolvers"]))
                     print("To apply, repeat this command with --apply in place of --dry-run.")
                 if "history_error" in result and not args.json:
                     print("History write failed:", result["history_error"])

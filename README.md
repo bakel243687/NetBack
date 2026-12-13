@@ -2,7 +2,7 @@
 
 ## Desktop quick start
 
-Install the downloaded package on an Ubuntu desktop with `sudo apt install ~/Downloads/netback-alpha7.2.deb`. Open **NetBack** from Applications or run `netback gui` as your usual user. The CLI works on a headless guest.
+Install the downloaded package on an Ubuntu desktop with `sudo apt install ~/Downloads/netback-alpha7.2.1.deb`. Open **NetBack** from Applications or run `netback gui` as your usual user. The CLI works on a headless guest.
 
 Choose **Scan network** immediately, even with multiple adapters. It lists the active configuration and tests the system-selected IPv4 path to 1.1.1.1:443 and system resolution of a.root-servers.net. An isolated lab can fail these public checks by design. Choose **Check trusted profile** for your configured lab endpoint. In a terminal use `netback scan`.
 
@@ -28,6 +28,10 @@ The activity panel records observed changes while the window is open. An adapter
 | DNS timeout or unconfirmed approved resolver | Report the evidence; change DNS only when the repair conditions hold |
 | Configured TCP service unreachable, or NetworkManager reports a captive portal | Identify the observation and leave repair to the user |
 | Competing connections or default routes | Show the interfaces and explain why a live repair is unavailable |
+
+## Choose what a repair can change
+
+Once a connection is trusted, open **Repair settings** or run `netback settings`. Default restores the ordered DNS addresses and DHCP permission from enrollment. Custom lets you set ordered IPv4 recovery DNS servers or turn DNS restoration off. Choose when one DHCP reactivation is permitted: missing IPv4 address, missing default route, either, or off. These are triggers for reactivating the approved DHCP profile. The DHCP service supplies the address and gateway. Saving preferences does not modify the active network. NetBack checks the proposed primary resolver before enabling DNS recovery. Preview the eligible repair with `netback repair` or **Preview repair**.
 
 ## Everyday use
 

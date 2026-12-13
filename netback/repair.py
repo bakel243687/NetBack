@@ -16,11 +16,13 @@ def repair(device, policy, apply=False, *, adapter=NetworkManager, observe=colle
             return None
         fault = classify(e)[0]
         if trial:
-            return "trial_dns" if fault == "healthy" and e.drift is True else None
-        if fault == "dns_drift":
+            return "trial_dns" if policy.get("allow_dns", True) and fault == "healthy" and e.drift is True else None
+        if fault == "dns_drift" and policy.get("allow_dns", True):
             return "restore_dns"
         if fault == "likely_dhcp" and policy.get("allow_dhcp") is True:
-            return "reactivate_dhcp"
+            trigger = policy.get("dhcp_trigger", "either")
+            if trigger == "either" or (trigger == "route" and e.route is False) or (trigger == "address" and e.address is False):
+                return "reactivate_dhcp"
         return None
 
     before = observe(device, policy)

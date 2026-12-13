@@ -12,6 +12,7 @@ from tkinter import filedialog, messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 
 from .scan import MODEL, ONLINE_MODEL, scan_result
+from .preferences import DHCP, current_settings, describe, dhcp_choice, proposed, save_preferences
 from .activity import changes
 from .collector import collect, load_policy, output, parse_resolvers, validate_policy
 from .history import History
@@ -34,9 +35,9 @@ def run_action(action, apply=False):
     log = History()
     with closing(log.db), (log.lock(dev) if apply else nullcontext()):
         r = repair(dev, p, apply, history=log, trial=action == "trial")
-    reason = {"restore_dns": "Restore the saved IPv4 DNS servers.",
+    reason = {"restore_dns": "Set active DNS to " + ", ".join(p["resolvers"]),
               "reactivate_dhcp": "Reactivate the DHCP connection once.",
-              "trial_dns": "Try the saved DNS servers on this healthy connection."}.get(r["reason"], r["reason"])
+              "trial_dns": "Try active DNS " + ", ".join(p["resolvers"])}.get(r["reason"], r["reason"])
     if "history_error" in r:
         reason += "\nHistory write failed: " + r["history_error"]
     return r["outcome"], reason
@@ -71,6 +72,10 @@ class Desktop:
         self.setup_btn = ttk.Button(header, text="Trust a connection…", command=self.configure)
         self.setup_btn.pack(side="right")
         self.buttons.append(self.setup_btn)
+        prefs = ttk.Button(header, text="Repair settings…", command=self.preferences)
+        prefs.pack(side="right")
+        self.buttons.append(prefs)
+        self.profile_buttons.append(prefs)
         replay = ttk.Button(header, text="Open capture…", command=self.replay)
         replay.pack(side="right", padx=6)
         self.buttons.append(replay)
@@ -309,6 +314,48 @@ class Desktop:
                 for r in rows) or "No repair attempts recorded.")
             self.result.set("Ready")
         self.task("Clearing history…" if clear else "Reading history…", read, show)
+
+    def preferences(self):
+        try:
+            saved = current_settings()
+        except (ValueError, OSError, KeyError) as exc:
+            messagebox.showerror("Repair settings", str(exc), parent=self.root)
+            return
+        panel = tk.Toplevel(self.root)
+        panel.title("Repair settings")
+        panel.transient(self.root)
+        panel.grab_set()
+        form = ttk.Frame(panel, padding=16)
+        form.pack(fill="both", expand=True)
+        ttk.Label(form, text=describe(saved)).pack(anchor="w")
+        mode = tk.StringVar(value=saved.get("repair_mode", "default"))
+        dns = tk.StringVar(value=", ".join(saved["resolvers"]) if saved.get("allow_dns", True) else "off")
+        trigger = tk.StringVar(value=DHCP[dhcp_choice(saved)])
+        ttk.Label(form, text="Recovery DNS servers in order (or off)").pack(anchor="w", pady=(8,0))
+        entry = ttk.Entry(form, width=48, textvariable=dns)
+        entry.pack(fill="x")
+        ttk.Label(form, text="Reactivate DHCP once when").pack(anchor="w")
+        combo = ttk.Combobox(form, values=list(DHCP.values()), textvariable=trigger)
+        combo.pack(fill="x")
+        def toggle():
+            custom = mode.get() == "custom"
+            entry.configure(state="normal" if custom else "disabled")
+            combo.configure(state="readonly" if custom else "disabled")
+        for label, value in [("Default (enrollment choices)", "default"), ("Custom", "custom")]:
+            ttk.Radiobutton(form, text=label, variable=mode, value=value, command=toggle).pack(anchor="w")
+        toggle()
+        def review():
+            try:
+                key = next(k for k,v in DHCP.items() if v == trigger.get())
+                p = proposed(saved, mode.get(), dns.get(), key)
+            except ValueError as exc:
+                messagebox.showerror("Repair settings", str(exc), parent=panel)
+                return
+            if messagebox.askyesno("Save these repair settings?", describe(p), parent=panel):
+                panel.destroy()
+                self.task("Checking repair settings…", lambda: save_preferences(saved, p),
+                          lambda _: self.result.set("Repair settings saved"))
+        ttk.Button(form, text="Review and save", command=review).pack(anchor="e", pady=(8,0))
 
     def configure(self):
         candidates = {r["device"]:r for r in self.previous or [] if r["type"]=="ethernet" and r["profile"]}

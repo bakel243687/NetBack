@@ -53,6 +53,10 @@ def validate_policy(p):
         raise ValueError("invalid lab hostname")
     if type(p.get("allow_dhcp", False)) is not bool:
         raise ValueError("allow_dhcp must be a TOML boolean")
+    if type(p.get("allow_dns", True)) is not bool:
+        raise ValueError("allow_dns must be a TOML boolean")
+    if p.get("dhcp_trigger", "either") not in ("either", "address", "route"):
+        raise ValueError("Unknown DHCP recovery condition")
     return p
 
 

@@ -2,7 +2,7 @@
 
 ## Desktop quick start
 
-Install the downloaded package on an Ubuntu desktop with `sudo apt install ~/Downloads/netback-alpha7.2.deb`. Open **NetBack** from Applications or run `netback gui` as your usual user. The CLI works on a headless guest.
+Install the downloaded package on an Ubuntu desktop with `sudo apt install ~/Downloads/netback-alpha7.2.1.deb`. Open **NetBack** from Applications or run `netback gui` as your usual user. The CLI works on a headless guest.
 
 Choose **Scan network** immediately, even with multiple adapters. It lists the active configuration and tests the system-selected IPv4 path to 1.1.1.1:443 and system resolution of a.root-servers.net. An isolated lab can fail these public checks by design. Choose **Check trusted profile** for your configured lab endpoint. In a terminal use `netback scan`.
 
@@ -29,6 +29,10 @@ The activity panel records observed changes while the window is open. An adapter
 | Configured TCP service unreachable, or NetworkManager reports a captive portal | Identify the observation and leave repair to the user |
 | Competing connections or default routes | Show the interfaces and explain why a live repair is unavailable |
 
+## Choose what a repair can change
+
+Once a connection is trusted, open **Repair settings** or run `netback settings`. Default restores the ordered DNS addresses and DHCP permission from enrollment. Custom lets you set ordered IPv4 recovery DNS servers or turn DNS restoration off. Choose when one DHCP reactivation is permitted: missing IPv4 address, missing default route, either, or off. These are triggers for reactivating the approved DHCP profile. The DHCP service supplies the address and gateway. Saving preferences does not modify the active network. NetBack checks the proposed primary resolver before enabling DNS recovery. Preview the eligible repair with `netback repair` or **Preview repair**.
+
 ## Everyday use
 
 Install the Debian package, then run these commands from any directory as your usual user:
@@ -42,7 +46,7 @@ Install the Debian package, then run these commands from any directory as your u
 
 Run setup while the connection is healthy. Choose your Ethernet profile and an Internet or isolated lab check. Confirm the displayed DNS servers only if they are trusted. DHCP repair is a separate opt-in. Setup saves one profile per user; rerunning it replaces the selection only after confirmation. A changed profile UUID requires setup again. Multiple active connections remain unsupported for live diagnosis/repair. Saved settings are used by status, diagnose, repair and trial dns. Explicit --device and --policy options still work. During manual fault injection, run setup before breaking the network. Diagnose and verify the repair before running the fault script's cleanup.
 
-## Project guide • Linux lab edition • 0.1 alpha 7.2
+## Project guide • Linux lab edition • 0.1 alpha 7.2.1
 
 A laptop can show a connected interface while every hostname fails to resolve. NetBack checks whether a known TCP service still responds, compares the active DNS settings with an approved policy, then tries one local repair. For an active DHCP profile with carrier and a missing address or default route, it can request one reactivation instead.
 
@@ -210,7 +214,7 @@ Show one healthy live capture, reproduce DNS drift, preview the repair, then sho
 The CLI runs from source. The bundled package adds the netback command using Debian's system Python. Test it in a fresh disposable Debian guest with dependencies available. Run the installed command outside the extracted source directory. A full installation and upgrade lifecycle still needs guest validation.
 
     (cd dist && sha256sum -c SHA256SUMS)
-    sudo apt install ./dist/netback_0.1.0~alpha7.2_all.deb
+    sudo apt install ./dist/netback_0.1.0~alpha7.2.1_all.deb
     (cd /tmp && netback --help)
     sudo apt remove netback
     # Rebuild from source with dpkg-deb:
