@@ -30,6 +30,10 @@ def output(name, *args):
 def load_policy(path):
     with open(path, "rb") as stream:
         p = tomllib.load(stream)["lab"]
+    return validate_policy(p)
+
+
+def validate_policy(p):
     p["profile"] = str(uuid.UUID(p["profile"]))
     for key in ("endpoint", "expected"):
         p[key] = str(ipaddress.IPv4Address(p[key]))
@@ -84,7 +88,9 @@ def collect(device, policy):
         other = [dev for _, _, dev in active if dev not in ("lo", device)]
         defaults = ip("-4", "route", "show", "default")
         if other or len(defaults) > 1 or any(r.get("dev") != device for r in defaults):
-            e.notes.append("Another active connection or competing default route was observed.")
+            names = sorted({dev for _, _, dev in active if dev and dev != "lo"})
+            e.notes.append("Active connections: " + ", ".join(names) +
+                           ". This version needs a single active interface and at most one default route.")
             return e
         e.dhcp = nm("ipv4.method", "connection", "show", "uuid", e.profile) == "auto"
         addrs, = ip("-4", "addr", "show", "dev", device)

@@ -12,7 +12,7 @@ cp netback/*.py "$stage/usr/lib/python3/dist-packages/netback/"
 cp README.md lab/policy.toml "$stage/usr/share/doc/netback/"
 cat > "$stage/DEBIAN/control" <<'EOF'
 Package: netback
-Version: 0.1.0~alpha3
+Version: 0.1.0~alpha4
 Architecture: all
 Section: net
 Priority: optional
@@ -28,4 +28,4 @@ main()
 EOF
 chmod 755 "$stage/DEBIAN" "$stage/usr/bin/netback"
 mkdir -p dist
-dpkg-deb --root-owner-group --build "$stage" dist/netback_0.1.0~alpha3_all.deb
+dpkg-deb --root-owner-group --build "$stage" dist/netback_0.1.0~alpha4_all.deb

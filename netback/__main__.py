@@ -9,18 +9,24 @@ from .repair import repair
 from .history import History
 from contextlib import nullcontext, closing
 import sqlite3
+import sys
+import subprocess
+from .setup import display, interfaces, settings_path, setup
 from .rules import Evidence, classify
 
 
 def main():
     cli = argparse.ArgumentParser(description="NetBack · local IPv4 network recovery")
     commands = cli.add_subparsers(dest="command", required=True)
+    commands.add_parser("setup", help="remember a trusted wired connection")
+    listing = commands.add_parser("interfaces", help="list interfaces, addresses, and default routes")
+    listing.add_argument("--json", action="store_true")
     for command in ("status", "diagnose", "repair", "trial"):
         sub = commands.add_parser(command)
         sub.add_argument("--json", action="store_true")
         if command == "trial":
             sub.add_argument("action", choices=["dns"])
-        source = sub.add_mutually_exclusive_group(required=True)
+        source = sub.add_mutually_exclusive_group()
         source.add_argument("--device")
         if command in ("status", "diagnose"):
             source.add_argument("--fixture", type=Path)
@@ -29,14 +35,29 @@ def main():
             mode = sub.add_mutually_exclusive_group()
             mode.add_argument("--apply", action="store_true")
             mode.add_argument("--dry-run", action="store_true")
-        sub.add_argument("--policy", type=Path, required=command in ("repair", "trial"))
+        sub.add_argument("--policy", type=Path, help="use a policy file for this invocation")
     hist = commands.add_parser("history")
     hist.add_argument("--json", action="store_true")
     choice = hist.add_mutually_exclusive_group()
     choice.add_argument("--last", type=int, default=10)
     choice.add_argument("--clear", action="store_true")
+    if len(sys.argv) == 1:
+        print("NetBack · network diagnostics and recovery")
+        print("Start with netback diagnose." if settings_path().exists() else "First time? Run netback setup on a working connection.")
+        print("Use netback interfaces to see your connections, or netback --help for all commands.")
+        return
     args = cli.parse_args()
     try:
+        if args.command == "setup":
+            setup()
+            return
+        if args.command == "interfaces":
+            rows = interfaces()
+            if args.json:
+                print(json.dumps(rows, indent=2))
+            else:
+                display(rows)
+            return
         if args.command == "history":
             if not 1 <= args.last <= 1000:
                 cli.error("--last must be between 1 and 1000")
@@ -62,21 +83,28 @@ def main():
                    ("link", "dhcp", "address", "route", "tcp", "drift")) or type(e.supported) is not bool:
                 raise ValueError("fixture flags must be boolean or null")
         else:
+            saved = settings_path()
+            policy = load_policy(args.policy) if args.policy else (load_policy(saved) if saved.is_file() else None)
+            if not args.device and policy:
+                args.device = policy.get("repair_device")
+            if not args.device or (args.command in ("repair", "trial") and not policy):
+                cli.error("Run netback setup once, or supply --device and --policy.")
             if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,14}", args.device):
                 cli.error("invalid Linux interface name")
-            policy = load_policy(args.policy) if args.policy else None
             if args.command in ("repair", "trial"):
                 log = History()
                 with closing(log.db), (log.lock(args.device) if args.apply else nullcontext()):
                     result = repair(args.device, policy, args.apply, history=log, trial=args.command == "trial")
                 print(json.dumps(result, indent=2) if args.json else result["outcome"] + " — " + result["reason"])
+                if not args.json and result["outcome"] == "would_repair":
+                    print("To apply, repeat this command with --apply in place of --dry-run.")
                 if "history_error" in result and not args.json:
                     print("History write failed:", result["history_error"])
                 if args.apply and result["outcome"] != "repaired":
                     raise SystemExit(1)
                 return
             e = collect(args.device, policy)
-    except (ValueError, KeyError, TypeError, AttributeError, OSError, sqlite3.Error) as exc:
+    except (ValueError, KeyError, TypeError, AttributeError, OSError, sqlite3.Error, EOFError, subprocess.TimeoutExpired) as exc:
         cli.error(str(exc))
     result = {"source": "fixture" if args.fixture else "live", "evidence": asdict(e)}
     if args.command == "diagnose":
@@ -87,6 +115,8 @@ def main():
         print(f"{e.device} ({result['source']})")
         if args.command == "diagnose":
             print(result["diagnosis"], "—", result["reason"])
+            if not args.fixture and result["diagnosis"] in ("likely_dhcp", "dns_drift"):
+                print("Preview a repair with netback repair (use the same device and policy if supplied).")
         if args.command == "status":
             for key, value in asdict(e).items():
                 if key not in ("device", "notes"):
