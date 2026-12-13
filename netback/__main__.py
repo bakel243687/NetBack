@@ -6,26 +6,53 @@ from pathlib import Path
 
 from .collector import collect, load_policy
 from .repair import repair
+from .history import History
+from contextlib import nullcontext, closing
+import sqlite3
 from .rules import Evidence, classify
 
 
 def main():
-    cli = argparse.ArgumentParser(description="NetBack lab diagnostics and scoped DNS repair")
-    cli.add_argument("command", choices=["status", "diagnose", "repair"])
-    source = cli.add_mutually_exclusive_group(required=True)
-    source.add_argument("--device")
-    source.add_argument("--fixture", type=Path, help="Replay a saved observation or a synthetic fixture")
-    cli.add_argument("--policy", type=Path)
-    cli.add_argument("--json", action="store_true")
-    mode = cli.add_mutually_exclusive_group()
-    mode.add_argument("--apply", action="store_true")
-    mode.add_argument("--dry-run", action="store_true")
+    cli = argparse.ArgumentParser(description="NetBack · local IPv4 network recovery")
+    commands = cli.add_subparsers(dest="command", required=True)
+    for command in ("status", "diagnose", "repair", "trial"):
+        sub = commands.add_parser(command)
+        sub.add_argument("--json", action="store_true")
+        if command == "trial":
+            sub.add_argument("action", choices=["dns"])
+        source = sub.add_mutually_exclusive_group(required=True)
+        source.add_argument("--device")
+        if command in ("status", "diagnose"):
+            source.add_argument("--fixture", type=Path)
+        else:
+            sub.set_defaults(fixture=None)
+            mode = sub.add_mutually_exclusive_group()
+            mode.add_argument("--apply", action="store_true")
+            mode.add_argument("--dry-run", action="store_true")
+        sub.add_argument("--policy", type=Path, required=command in ("repair", "trial"))
+    hist = commands.add_parser("history")
+    hist.add_argument("--json", action="store_true")
+    choice = hist.add_mutually_exclusive_group()
+    choice.add_argument("--last", type=int, default=10)
+    choice.add_argument("--clear", action="store_true")
     args = cli.parse_args()
-    if args.command != "repair" and (args.apply or args.dry_run):
-        cli.error("repair mode flags require the repair command")
-    if args.command == "repair" and (args.fixture or not args.policy):
-        cli.error("repair requires a live device and a lab policy")
     try:
+        if args.command == "history":
+            if not 1 <= args.last <= 1000:
+                cli.error("--last must be between 1 and 1000")
+            log = History()
+            with closing(log.db):
+                if args.clear:
+                    log.clear()
+                rows = log.rows(args.last)
+            if args.json:
+                print(json.dumps(rows, indent=2))
+            elif rows:
+                for row in rows:
+                    print(row["time"], row["profile"], row["action"], row["outcome"], str(row["elapsed_ms"]) + "ms")
+            else:
+                print("No retained repair events.")
+            return
         if args.fixture:
             if args.policy:
                 cli.error("a replay uses only its fixture")
@@ -38,14 +65,18 @@ def main():
             if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,14}", args.device):
                 cli.error("invalid Linux interface name")
             policy = load_policy(args.policy) if args.policy else None
-            if args.command == "repair":
-                result = repair(args.device, policy, args.apply)
+            if args.command in ("repair", "trial"):
+                log = History()
+                with closing(log.db), (log.lock(args.device) if args.apply else nullcontext()):
+                    result = repair(args.device, policy, args.apply, history=log, trial=args.command == "trial")
                 print(json.dumps(result, indent=2) if args.json else result["outcome"] + " — " + result["reason"])
+                if "history_error" in result and not args.json:
+                    print("History write failed:", result["history_error"])
                 if args.apply and result["outcome"] != "repaired":
                     raise SystemExit(1)
                 return
             e = collect(args.device, policy)
-    except (ValueError, KeyError, TypeError, AttributeError, OSError) as exc:
+    except (ValueError, KeyError, TypeError, AttributeError, OSError, sqlite3.Error) as exc:
         cli.error(str(exc))
     result = {"source": "fixture" if args.fixture else "live", "evidence": asdict(e)}
     if args.command == "diagnose":

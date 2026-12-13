@@ -49,6 +49,11 @@ class NetworkManager:
         ip4["ignore-auto-dns"] = self.variant("b", True)
         self.call(self.path, DEVICE, "Reapply", "(a{sa{sv}}tu)", (settings, version, 0))
 
+    def reactivate(self, profile):
+        settings = self.call(ROOT + "/Settings", NM + ".Settings", "GetConnectionByUuid",
+                             "(s)", (profile,)).unpack()[0]
+        self.call(ROOT, NM, "ActivateConnection", "(ooo)", (settings, self.path, "/"))
+
     def commit(self, checkpoint):
         self.call(ROOT, NM, "CheckpointDestroy", "(o)", (checkpoint,))
 

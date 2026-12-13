@@ -42,6 +42,8 @@ def load_policy(path):
     labels = p["hostname"].rstrip(".").split(".")
     if len(labels) < 2 or any(not re.fullmatch(r"[A-Za-z0-9](?:[-A-Za-z0-9-]{0,61}[A-Za-z0-9])?", s) for s in labels):
         raise ValueError("invalid lab hostname")
+    if type(p.get("allow_dhcp", False)) is not bool:
+        raise ValueError("allow_dhcp must be a TOML boolean")
     return p
 
 
@@ -70,6 +72,9 @@ def collect(device, policy):
         if nm("GENERAL.TYPE", "device", "show", device) != "ethernet":
             e.notes.append("Only Ethernet is supported in this milestone.")
             return e
+        if Path("/etc/krb5.keytab").exists():
+            e.notes.append("A system Kerberos keytab was detected. Use a standalone lab guest.")
+            return e
         active = active_profiles()
         selected = [u for u, _, dev in active if dev == device]
         e.profile = selected[0] if len(selected) == 1 else ""
@@ -85,18 +90,19 @@ def collect(device, policy):
         addrs, = ip("-4", "addr", "show", "dev", device)
         usable = [a["local"] for a in addrs["addr_info"] if a.get("scope") == "global"
                   and not ipaddress.IPv4Address(a["local"]).is_link_local]
+        e.addresses = sorted(f"{a['local']}/{a.get('prefixlen', '')}" for a in addrs["addr_info"] if a.get("scope") == "global")
+        e.default_gateways = sorted(str(r.get("gateway", "")) + "@" + str(r.get("metric", 0)) for r in defaults)
         e.address = bool(usable)
         e.route = bool(defaults)
         e.supported = True
+        e.resolvers = nm("IP4.DNS", "device", "show", device).splitlines()
         if not all((e.link, e.address, e.route)):
             return e
         route, = ip("-4", "route", "get", policy["endpoint"])
         if route.get("dev") != device or route.get("prefsrc") not in usable:
             e.notes.append("The probe route could not be tied to the selected interface.")
             return e
-        servers = nm("IP4.DNS", "device", "show", device).splitlines()
-        e.resolvers = servers
-        e.drift = servers != policy["resolvers"]
+        e.drift = e.resolvers != policy["resolvers"]
         with socket.create_connection((policy["endpoint"], policy["port"]), timeout=2,
                                       source_address=(route["prefsrc"], 0)):
             e.tcp = True

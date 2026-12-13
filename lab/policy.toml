@@ -7,3 +7,7 @@ expected = "192.168.77.1"
 resolvers = ["192.168.77.1"]
 # Enable only on the disposable wired VM after collecting live baseline and drift.
 # repair_device = "enp0s3"
+# Enable the separate DHCP action only for the VM console exercise.
+allow_dhcp = false
+# Increment after material changes to the lab or saved profile.
+revision = 1

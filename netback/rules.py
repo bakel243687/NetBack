@@ -16,6 +16,8 @@ class Evidence:
     drift: bool | None = None
     notes: list[str] = field(default_factory=list)
     resolvers: list[str] | None = None
+    addresses: list[str] | None = None
+    default_gateways: list[str] | None = None
 
 
 def classify(e):

@@ -1,0 +1,17 @@
+NetBack 0.1 alpha 3 — build verification
+
+Debian 13 build workspace, system Python 3.13. The final archive was extracted
+to a fresh directory and tested with /usr/bin/python3 -m unittest discover -s tests -v.
+18 tests passed. CLI replay covers five synthetic scenarios. Transactions use
+test doubles for NetworkManager. The adapter test uses real GLib variant types.
+History tests use temporary SQLite databases and file locks.
+
+The Debian package was built with dpkg-deb; its SHA-256 checksum was verified.
+The package payload was extracted into a temporary directory. From outside
+the source tree its CLI returned dns_drift for the matching offline fixture.
+The PDF has six pages. The two DNS launchers and VM clone script passed sh -n.
+
+No live recovery or rollback rate is available. The workspace lacks a real
+NetworkManager device/system bus setup and a VM runner. DNS repair, DHCP repair,
+process-loss rollback, Debian install/upgrade/remove and Kali/Pi compatibility
+have not been certified. See the guide for guest acceptance steps.

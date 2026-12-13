@@ -1,0 +1,27 @@
+.TH NETBACK 1 "December 2026" "NetBack 0.1 alpha 3"
+.SH NAME
+netback \- inspect and recover a lab NetworkManager IPv4 profile
+.SH SYNOPSIS
+.B netback status|diagnose
+(--device NIC [--policy FILE] | --fixture FILE) [--json]
+.br
+.B netback repair
+--device NIC --policy FILE [--dry-run | --apply] [--json]
+.br
+.B netback trial dns
+--device NIC --policy FILE [--dry-run | --apply] [--json]
+.br
+.B netback history
+[--last COUNT | --clear] [--json]
+.SH DESCRIPTION
+NetBack observes carrier, profile identity, address, default route, TCP and OS DNS.
+Repair previews the eligible action. Explicit apply uses a device checkpoint,
+changes active DNS or requests one approved DHCP reactivation, then verifies twice.
+Use a local console on a disposable standalone wired Debian guest.
+.SH FILES
+The example policy is installed in /usr/share/doc/netback/policy.toml.
+Per-user history is stored under XDG_STATE_HOME/netback, defaulting to
+~/.local/state/netback.
+.SH EXIT STATUS
+Successful command processing exits 0. An explicit apply without verified
+recovery exits 1. Argument and local configuration errors exit 2.
