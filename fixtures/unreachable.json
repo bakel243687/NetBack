@@ -1,0 +1,13 @@
+{
+  "device": "enp0s3",
+  "profile": "a89e947a-9a2a-4e66-a6ad-a7f417cb980b",
+  "supported": true,
+  "link": true,
+  "dhcp": true,
+  "address": true,
+  "route": true,
+  "tcp": null,
+  "dns": "unknown",
+  "drift": false,
+  "notes": []
+}
