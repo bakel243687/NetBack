@@ -93,7 +93,7 @@ def setup():
     save_selection(device, servers, p)
     print(f"Saved {device}. Run netback diagnose from any folder.")
     if len([r for r in rows if r["device"] != "lo" and r["profile"]]) > 1:
-        print("Multiple connections are active. Live repair requires a single active interface.")
+        print("Multiple connections are active. DNS repair checks the selected path and other active links. DHCP reactivation requires a single interface.")
 
 
 def probe_settings(mode):

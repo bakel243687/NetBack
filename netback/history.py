@@ -37,6 +37,8 @@ class History:
     def key(self, policy, action, evidence):
         context = [policy, action, evidence.device, evidence.dhcp, evidence.resolvers,
                    evidence.address, evidence.route]
+        if evidence.peers:
+            context.append({name: state["profile"] for name, state in evidence.peers.items()})
         return hashlib.sha256(json.dumps(context, sort_keys=True).encode()).hexdigest()
 
     def suppressed(self, key):

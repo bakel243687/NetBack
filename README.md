@@ -1,8 +1,14 @@
 # NetBack · Linux IPv4 recovery lab
 
+## Dual Ethernet DNS recovery
+
+Use `netback diagnose --json` to see the trusted device, path, peer configuration and host lookup. With another wired connection active, direct IPv4 DNS queries test the selected link separately from the host. The trusted interface needs a unique preferred default route and matching paths to the endpoint and approved DNS servers. Ties, conflicting probe domains, unsupported peers and uncertain link DNS prevent repairs. Multi-link mode requires resolvectl with systemd-resolved. DHCP reactivation remains single-link only.
+
+Rollback compares the gateway and selected path. A metric change of exactly 20000 is tolerated only on an automatically configured route with successful path checks and matching peer state. Review the reported before and after values. Run the live tests from the companion QA bundle with `bash dual-test.sh rollback`, then `bash dual-test.sh learning` and `bash dual-test.sh repair`.
+
 ## Desktop quick start
 
-Install the downloaded package on an Ubuntu desktop with `sudo apt install ~/Downloads/netback-alpha7.2.2.deb`. Open **NetBack** from Applications or run `netback gui` as your usual user. The CLI works on a headless guest.
+Install the downloaded package on an Ubuntu desktop with `sudo apt install ~/Downloads/netback-alpha7.2.3.deb`. Open **NetBack** from Applications or run `netback gui` as your usual user. The CLI works on a headless guest.
 
 Choose **Scan network** immediately, even with multiple adapters. It lists the active configuration and tests the system-selected IPv4 path to 1.1.1.1:443 and system resolution of a.root-servers.net. An isolated lab can fail these public checks by design. Choose **Check trusted profile** for your configured lab endpoint. In a terminal use `netback scan`.
 
@@ -16,7 +22,7 @@ Choose **Scan network** immediately, even with multiple adapters. It lists the a
 
 Both interfaces allow changing the model. For example, use `netback scan --smart online --model gpt-4o-mini`. Choose a locally installed model for Ollama or a Chat Completions model for OpenAI. Enter the API key in the masked GUI field or CLI prompt. For unattended CLI use, set `OPENAI_API_KEY` in the process environment. NetBack never saves the key to disk. Your API account may incur charges. The online explanation sends adapter and route counts, TCP and name-lookup outcomes, and recent GUI event types. Interface names, IP addresses, raw logs and repair history stay out of the request. Service failures leave the measured scan available.
 
-Open **Trust a connection** while the selected wired connection is healthy. Review the trusted DNS servers and connectivity check. Once saved, the GUI and CLI reuse these settings. With two active adapters, inspect their addresses and routes in the interface list. Use a single approved active wired connection for a repair test.
+Open **Trust a connection** while the selected wired connection is healthy. Review the trusted DNS servers and connectivity check. Once saved, the GUI and CLI reuse these settings. With two active adapters, inspect their addresses and routes in the interface list. DNS repair can keep a secondary Ethernet connection active when the selected path is unambiguous. DHCP reactivation requires a single connection.
 
 The activity panel records observed changes while the window is open. An adapter disappearing from the system, a present adapter losing carrier, and a connection profile deactivating are separate events. A change between polling intervals may be missed.
 
@@ -62,7 +68,7 @@ Python 3.11+ suffices for fixtures. Live mode additionally requires Debian Netwo
 
 dist/ contains an experimental Debian package and its checksum. packaging/build-deb.sh rebuilds it. There are no installation scripts that change the network. Automated tests exercise diagnosis, D-Bus message encoding, transactional behavior and history. The VM acceptance scenarios and package installation/upgrade/removal on an actual guest remain unverified. VERIFY.txt records checks run for this bundle.
 
-## Alpha 7.2.2 verification
+## Alpha 7.2.3 verification
 
 After one rollback request, NetBack checks activation and compares the applied settings and baseline observations up to 12 times. It stops retrying after 15 seconds, allowing any running probe to finish. Unconfirmed restoration reports the checkpoint and mismatch or observation error. The checkpoint lifetime is 90 seconds from creation.
 

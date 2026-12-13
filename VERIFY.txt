@@ -1,3 +1,6 @@
+Alpha 7.2.3
+The Debian package was extracted and tested in a clean test directory. 62 automated tests passed. Five CLI fixtures matched. The offline learning test produced two simulated writes and a suppressed third attempt in each mode. Both shell scripts passed Bash syntax checks. With stubbed commands the runner invoked cleanup on three successful paths and a forced nonzero harness exit. These checks do not establish actual Ubuntu VM results. Live dual-link DNS repair, rollback, secondary connectivity, suppression and provider inference still require guest verification.
+
 Alpha 7.2.2
 50 automated tests passed against the modules extracted from the Debian package. Five CLI fixture diagnoses matched. The DNS port conflict check identified a simulated listener and owner before disconnection. Offline learning checks used actual SQLite history with simulated network activity and off, mocked local and mocked online explanations. Both modeled retries were suppressed after two scored failures. The live-learning harness was exercised with mocked I/O only. Ubuntu guest confirmation, real provider inference and real service expiry remain pending. Local Ollama connection was refused.
 

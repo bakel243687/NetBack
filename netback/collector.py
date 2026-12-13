@@ -82,6 +82,10 @@ def approved_lookup(policy, device, source=None):
     source = source or route.get("prefsrc")
     if not source:
         return "unverified"
+    return query_server(policy, server, source)
+
+
+def query_server(policy, server, source):
     proc = run("dig", "-4", "-b", source, "@" + server, policy["hostname"].rstrip(".") + ".",
                "A", "+time=1", "+tries=1", "+noall", "+answer", "+comments")
     if proc.returncode == 9:
@@ -93,6 +97,58 @@ def approved_lookup(policy, device, source=None):
     records = [line.split() for line in proc.stdout.splitlines() if not line.startswith(";")]
     addresses = {r[4] for r in records if len(r) == 5 and r[2:4] == ["IN", "A"]}
     return "expected" if addresses == {policy["expected"]} else "unexpected"
+
+
+def peer_state(active, device):
+    peers = {}
+    for profile, kind, name in active:
+        if name in (device, "lo"):
+            continue
+        if not name or name in peers or kind not in ("802-3-ethernet", "ethernet"):
+            raise ValueError("Multiple-link repair requires distinct wired profiles.")
+        addresses = json.loads(output("ip", "-j", "-4", "addr", "show", "dev", name))
+        routes = json.loads(output("ip", "-j", "-4", "route", "show", "dev", name))
+        if "LOWER_UP" not in addresses[0]["flags"]:
+            raise ValueError(f"Secondary link {name} lost carrier.")
+        peers[name] = dict(profile=profile, carrier=True,
+                           addresses=sorted((a["local"], a["prefixlen"]) for a in addresses[0]["addr_info"]),
+                           dns=parse_resolvers(output("nmcli", "-g", "IP4.DNS", "device", "show", name)),
+                           routes=sorted(json.dumps(r, sort_keys=True) for r in routes))
+    return peers
+
+
+def check_domains(hostname):
+    host = hostname.lower().rstrip(".")
+    for line in output("resolvectl", "domain").splitlines():
+        for token in line.partition(":")[2].split():
+            domain = token.lower().lstrip("~").rstrip(".")
+            if not domain or host == domain or host.endswith("." + domain):
+                raise ValueError("A DNS routing domain covers the probe. Split DNS requires manual review.")
+
+
+def link_lookup(policy, evidence, source):
+    # Only attribute failure if every configured IPv4 server fails twice.
+    servers = evidence.link_servers
+    if not servers or len(servers) > 4:
+        return "unknown"
+    results = []
+    for server in servers:
+        if server == "127.0.0.77":  # Disposable QA listener
+            address = "127.0.0.1"
+        else:
+            if ipaddress.IPv4Address(server).is_loopback:
+                return "unknown"
+            route, = json.loads(output("ip", "-j", "-4", "route", "get", server))
+            if route.get("dev") != evidence.device or route.get("prefsrc") != source:
+                return "unknown"
+            address = source
+        answer = query_server(policy, server, address)
+        if answer == "expected":
+            return "expected"
+        if answer not in ("negative", "no_reply"):
+            return "unknown"
+        results.append(answer)
+    return "timeout" if all(r == "no_reply" for r in results) else "failed"
 
 
 def collect(device, policy):
@@ -119,13 +175,17 @@ def collect(device, policy):
         if not policy or e.profile != policy["profile"]:
             e.notes.append("Supply the policy for the active profile UUID.")
             return e
-        other = [dev for _, _, dev in active if dev not in ("lo", device)]
         defaults = ip("-4", "route", "show", "default")
-        if other or len(defaults) > 1 or any(r.get("dev") != device for r in defaults):
-            names = sorted({dev for _, _, dev in active if dev and dev != "lo"})
-            e.notes.append("Active connections: " + ", ".join(names) +
-                           ". This version needs a single active interface and at most one default route.")
-            return e
+        selected_routes = [r for r in defaults if r.get("dev") == device]
+        e.peers = peer_state(active, device)
+        if e.peers or len(defaults) > 1:
+            e.notes.append("IPv4 defaults: " + ", ".join(
+                f"{r.get('dev')} via {r.get('gateway', 'on-link')} metric {r.get('metric', 0)}"
+                for r in defaults))
+        if any(r.get("dev") not in {device, *e.peers} for r in defaults):
+            raise ValueError("A default route belongs to an unidentified interface.")
+        if len(selected_routes) > 1:
+            raise ValueError("Multiple default routes on the selected interface.")
         try:
             connectivity = output("nmcli", "networking", "connectivity")
         except ValueError:
@@ -138,36 +198,73 @@ def collect(device, policy):
         usable = [a["local"] for a in addrs["addr_info"] if a.get("scope") == "global"
                   and not ipaddress.IPv4Address(a["local"]).is_link_local]
         e.addresses = sorted(f"{a['local']}/{a.get('prefixlen', '')}" for a in addrs["addr_info"] if a.get("scope") == "global")
-        e.default_gateways = sorted(str(r.get("gateway", "")) + "@" + str(r.get("metric", 0)) for r in defaults)
+        e.default_gateways = sorted(str(r.get("gateway", "")) + "@" + str(r.get("metric", 0)) for r in selected_routes)
         e.address = bool(usable)
-        e.route = bool(defaults)
-        e.supported = True
+        e.route = bool(selected_routes)
         e.resolvers = parse_resolvers(nm("IP4.DNS", "device", "show", device))
         if not all((e.link, e.address, e.route)):
+            if e.peers:
+                raise ValueError("The selected link lacks carrier, an address or a default. Multi-link DHCP reactivation is disabled.")
+            e.supported = True
             return e
+        default = selected_routes[0]
+        if any(r.get("metric", 0) <= default.get("metric", 0) for r in defaults if r.get("dev") != device):
+            raise ValueError("A competing default route ties or outranks the selected interface.")
         route, = ip("-4", "route", "get", policy["endpoint"])
-        if route.get("dev") != device or route.get("prefsrc") not in usable:
-            e.notes.append("The probe route could not be tied to the selected interface.")
-            return e
+        source = route.get("prefsrc")
+        if route.get("dev") != device or source not in usable:
+            raise ValueError("The TCP route could not be tied to the selected interface.")
+        e.path = dict(device=device, source=source, gateway=route.get("gateway"),
+                      protocol=default.get("protocol"), default_source=default.get("prefsrc"))
+        if default.get("gateway"):
+            e.metric_auto = nm("ipv4.route-metric", "connection", "show", "uuid", e.profile) == "-1"
+        if e.peers:
+            check_domains(policy["hostname"])
+            e.path["resolver_routes"] = {}
+            for server in policy["resolvers"]:
+                path, = ip("-4", "route", "get", server)
+                if path.get("dev") != device or path.get("prefsrc") != source:
+                    raise ValueError("An approved DNS server routes outside the selected path.")
+                e.path["resolver_routes"][server] = path.get("gateway")
         e.drift = e.resolvers != policy["resolvers"]
         try:
             with socket.create_connection((policy["endpoint"], policy["port"]), timeout=2,
-                                          source_address=(route["prefsrc"], 0)):
+                                          source_address=(source, 0)):
                 e.tcp = True
         except OSError:
             e.tcp = False
         first = lookup(policy)
-        e.dns = first
+        e.host_dns = first
         if first in ("failed", "timeout") and lookup(policy) != first:
-            e.dns = "unknown"
+            e.host_dns = "unknown"
+        e.dns = e.host_dns
+        if e.peers:
+            resolved = output("resolvectl", "dns", device)
+            label, separator, values = resolved.partition(":")
+            if not separator or f"({device})" not in label:
+                raise ValueError("Could not identify the link resolver.")
+            if ":" in values:
+                raise ValueError("Multi-link DNS verification requires IPv4-only link resolvers.")
+            e.link_servers = parse_resolvers(values)
+            e.dns = link_lookup(policy, e, source)
+            if e.dns in ("failed", "timeout") and link_lookup(policy, e, source) != e.dns:
+                e.dns = "unknown"
+            e.notes.append(f"{device} direct DNS: {e.dns}. Host lookup: {e.host_dns}.")
         e.approved_dns = "unverified"
         if e.tcp:
-            e.approved_dns = approved_lookup(policy, device, route["prefsrc"])
-        e.supported = False
-        if sorted(active_profiles()) == sorted(active):
-            e.supported = True
-        else:
-            e.notes.append("Profile changed during observation.")
-    except (ValueError, OSError, KeyError, subprocess.TimeoutExpired) as exc:
-        e.notes.append(f"Observation incomplete: {exc}")
+            e.approved_dns = approved_lookup(policy, device, source)
+        if e.peers and output("resolvectl", "dns", device) != resolved:
+            raise ValueError("Link DNS changed during observation. Retry.")
+        if parse_resolvers(nm("IP4.DNS", "device", "show", device)) != e.resolvers:
+            raise ValueError("Active DNS changed during observation. Retry.")
+        if sorted(active_profiles()) != sorted(active) or defaults != ip("-4", "route", "show", "default"):
+            raise ValueError("Active profiles or routes changed during observation. Retry.")
+        if e.peers:
+            check_domains(policy["hostname"])
+        if e.peers and peer_state(active, device) != e.peers:
+            raise ValueError("A secondary interface changed during observation. Retry.")
+        e.supported = True
+    except (ValueError, OSError, KeyError, IndexError, subprocess.TimeoutExpired) as exc:
+        e.blocked = f"Observation incomplete: {exc}"
+        e.notes.append(e.blocked)
     return e

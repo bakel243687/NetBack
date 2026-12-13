@@ -1,8 +1,14 @@
 # NetBack
 
+## Dual Ethernet DNS recovery
+
+Use `netback diagnose --json` to see the trusted device, path, peer configuration and host lookup. With another wired connection active, direct IPv4 DNS queries test the selected link separately from the host. The trusted interface needs a unique preferred default route and matching paths to the endpoint and approved DNS servers. Ties, conflicting probe domains, unsupported peers and uncertain link DNS prevent repairs. Multi-link mode requires resolvectl with systemd-resolved. DHCP reactivation remains single-link only.
+
+Rollback compares the gateway and selected path. A metric change of exactly 20000 is tolerated only on an automatically configured route with successful path checks and matching peer state. Review the reported before and after values. Run the live tests from the companion QA bundle with `bash dual-test.sh rollback`, then `bash dual-test.sh learning` and `bash dual-test.sh repair`.
+
 ## Desktop quick start
 
-Install the downloaded package on an Ubuntu desktop with `sudo apt install ~/Downloads/netback-alpha7.2.2.deb`. Open **NetBack** from Applications or run `netback gui` as your usual user. The CLI works on a headless guest.
+Install the downloaded package on an Ubuntu desktop with `sudo apt install ~/Downloads/netback-alpha7.2.3.deb`. Open **NetBack** from Applications or run `netback gui` as your usual user. The CLI works on a headless guest.
 
 Choose **Scan network** immediately, even with multiple adapters. It lists the active configuration and tests the system-selected IPv4 path to 1.1.1.1:443 and system resolution of a.root-servers.net. An isolated lab can fail these public checks by design. Choose **Check trusted profile** for your configured lab endpoint. In a terminal use `netback scan`.
 
@@ -16,7 +22,7 @@ Choose **Scan network** immediately, even with multiple adapters. It lists the a
 
 Both interfaces allow changing the model. For example, use `netback scan --smart online --model gpt-4o-mini`. Choose a locally installed model for Ollama or a Chat Completions model for OpenAI. Enter the API key in the masked GUI field or CLI prompt. For unattended CLI use, set `OPENAI_API_KEY` in the process environment. NetBack never saves the key to disk. Your API account may incur charges. The online explanation sends adapter and route counts, TCP and name-lookup outcomes, and recent GUI event types. Interface names, IP addresses, raw logs and repair history stay out of the request. Service failures leave the measured scan available.
 
-Open **Trust a connection** while the selected wired connection is healthy. Review the trusted DNS servers and connectivity check. Once saved, the GUI and CLI reuse these settings. With two active adapters, inspect their addresses and routes in the interface list. Use a single approved active wired connection for a repair test.
+Open **Trust a connection** while the selected wired connection is healthy. Review the trusted DNS servers and connectivity check. Once saved, the GUI and CLI reuse these settings. With two active adapters, inspect their addresses and routes in the interface list. DNS repair can keep a secondary Ethernet connection active when the selected path is unambiguous. DHCP reactivation requires a single connection.
 
 The activity panel records observed changes while the window is open. An adapter disappearing from the system, a present adapter losing carrier, and a connection profile deactivating are separate events. A change between polling intervals may be missed.
 
@@ -46,7 +52,7 @@ Install the Debian package, then run these commands from any directory as your u
 
 Run setup while the connection is healthy. Choose your Ethernet profile and an Internet or isolated lab check. Confirm the displayed DNS servers only if they are trusted. DHCP repair is a separate opt-in. Setup saves one profile per user; rerunning it replaces the selection only after confirmation. A changed profile UUID requires setup again. Multiple active connections remain unsupported for live diagnosis/repair. Saved settings are used by status, diagnose, repair and trial dns. Explicit --device and --policy options still work. During manual fault injection, run setup before breaking the network. Diagnose and verify the repair before running the fault script's cleanup.
 
-## Project guide • Linux lab edition • 0.1 alpha 7.2.2
+## Project guide • Linux lab edition • 0.1 alpha 7.2.3
 
 A laptop can show a connected interface while every hostname fails to resolve. NetBack checks whether a known TCP service still responds, compares the active DNS settings with an approved policy, then tries one local repair. For an active DHCP profile with carrier and a missing address or default route, it can request one reactivation instead.
 
@@ -214,7 +220,7 @@ Show one healthy live capture, reproduce DNS drift, preview the repair, then sho
 The CLI runs from source. The bundled package adds the netback command using Debian's system Python. Test it in a fresh disposable Debian guest with dependencies available. Run the installed command outside the extracted source directory. A full installation and upgrade lifecycle still needs guest validation.
 
     (cd dist && sha256sum -c SHA256SUMS)
-    sudo apt install ./dist/netback_0.1.0~alpha7.2.2_all.deb
+    sudo apt install ./dist/netback_0.1.0~alpha7.2.3_all.deb
     (cd /tmp && netback --help)
     sudo apt remove netback
     # Rebuild from source with dpkg-deb:

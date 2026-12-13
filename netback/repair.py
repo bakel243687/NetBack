@@ -6,6 +6,24 @@ from .nm import NetworkManager
 from .rules import classify
 
 
+def same_route(before, current):
+    if (before.path != current.path or before.addresses != current.addresses
+            or before.metric_auto != current.metric_auto):
+        return False
+    if before.default_gateways == current.default_gateways:
+        return True
+    # NetworkManager can penalize an automatic route by 20000 while DNS is down.
+    if (not before.metric_auto or not before.supported or not current.supported
+            or not before.path or not before.tcp or not current.tcp
+            or len(before.default_gateways or []) != 1 or len(current.default_gateways or []) != 1):
+        return False
+    old_gateway, _, old_metric = before.default_gateways[0].partition("@")
+    new_gateway, _, new_metric = current.default_gateways[0].partition("@")
+    return bool(old_gateway and old_gateway == new_gateway
+                and old_metric.isdecimal() and new_metric.isdecimal()
+                and abs(int(old_metric) - int(new_metric)) == 20000)
+
+
 def restoration_mismatches(original, restored, before, current):
     differences = []
     for group in sorted(original.keys() | restored.keys()):
@@ -17,9 +35,12 @@ def restoration_mismatches(original, restored, before, current):
             if old.get(key) != new.get(key):
                 differences.append(f"{group}.{key}")
     for field in ("supported", "profile", "link", "address", "route", "tcp", "dhcp",
-                  "resolvers", "addresses", "default_gateways"):
+                  "resolvers", "addresses", "peers", "blocked", "link_servers"):
         if getattr(current, field) != getattr(before, field):
             differences.append(field)
+    if not same_route(before, current):
+        differences.append(f"route {before.default_gateways} -> {current.default_gateways} "
+                           f"({before.path} -> {current.path})")
     if current.dns not in (before.dns, "expected"):
         differences.append("dns")
     return differences
@@ -39,13 +60,13 @@ def verify_restoration(nm, original, before, policy, observe, pause, clock):
                 current = observe(before.device, policy)
                 differences = restoration_mismatches(original, restored, before, current)
                 if not differences:
-                    return None
+                    return None, current.default_gateways
                 detail = "mismatched fields: " + ", ".join(differences)
         except Exception as error:
             detail = f"observation failed: {error}"
         if clock() >= deadline:
             break
-    return detail
+    return detail, None
 
 
 def repair(device, policy, apply=False, *, adapter=NetworkManager, observe=collect, pause=time.sleep,
@@ -105,8 +126,8 @@ def repair(device, policy, apply=False, *, adapter=NetworkManager, observe=colle
         if not checkpoint or checkpoint == "/":
             return result("no_safe_action", "NetworkManager did not return a checkpoint.")
         current = observe(device, policy)
-        if candidate(current) != action or (current.resolvers, current.addresses, current.default_gateways) != (
-                before.resolvers, before.addresses, before.default_gateways):
+        if (candidate(current) != action or current.resolvers != before.resolvers
+                or current.peers != before.peers or not same_route(before, current)):
             nm.commit(checkpoint)
             return result("no_safe_action", "Profile evidence changed during preflight.")
         if clock() - guarded_at > 55:
@@ -130,6 +151,10 @@ def repair(device, policy, apply=False, *, adapter=NetworkManager, observe=colle
         for _ in range(2):
             pause(1)
             e = observe(device, policy)
+            if e.peers != before.peers:
+                raise RuntimeError("Secondary interface state changed during verification.")
+            if action != "reactivate_dhcp" and e.supported and not same_route(before, e):
+                raise RuntimeError(f"Selected path changed: {before.default_gateways} -> {e.default_gateways}.")
             if (classify(e)[0] != "healthy" or e.profile != before.profile or
                     (action != "reactivate_dhcp" and e.resolvers != policy["resolvers"]) or e.dhcp != before.dhcp):
                 failure_confirmed = (e.supported and e.profile == before.profile and
@@ -146,10 +171,11 @@ def repair(device, policy, apply=False, *, adapter=NetworkManager, observe=colle
             if not nm.rollback(checkpoint):
                 return finish("rollback_unverified", f"{exc} NetworkManager did not confirm rollback "
                               f"for {device} on {checkpoint}.")
-            detail = verify_restoration(nm, original, before, policy, observe, pause, clock)
+            detail, gateways = verify_restoration(nm, original, before, policy, observe, pause, clock)
         except Exception as rollback_error:
             return finish("rollback_unverified", f"{exc} Rollback of {checkpoint} raised: {rollback_error}")
         if detail:
             return finish("rollback_unverified", f"{exc} Could not verify {checkpoint} on {device}: {detail}.")
-        return finish("rolled_back", f"{exc} Original settings and baseline checks confirmed on {checkpoint}.",
+        return finish("rolled_back", f"{exc} Original settings and baseline checks confirmed on {checkpoint}. "
+                      f"Routes before and after: {before.default_gateways} -> {gateways}.",
                       -1 if failure_confirmed else 0)
