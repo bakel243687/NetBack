@@ -2,9 +2,13 @@
 
 ## Desktop quick start
 
-Install the downloaded package on an Ubuntu desktop with `sudo apt install ~/Downloads/netback-alpha5.1.deb`. Open **NetBack** from Applications or run `netback gui` as your usual user. The CLI works on a headless guest.
+Install the downloaded package on an Ubuntu desktop with `sudo apt install ~/Downloads/netback-alpha6.deb`. Open **NetBack** from Applications or run `netback gui` as your usual user. The CLI works on a headless guest.
 
-Open **Setup** while the selected wired connection is healthy. Review the trusted DNS servers and connectivity check. Once saved, the GUI and CLI reuse these settings. With two active adapters, inspect their addresses and routes in the interface list. Use a single approved active wired connection for a repair test.
+Choose **Scan network** immediately, even with multiple adapters. It lists the active configuration and tests the system-selected IPv4 path to 1.1.1.1:443 and system resolution of a.root-servers.net. An isolated lab can fail these public checks by design. Choose **Check trusted profile** for your configured lab endpoint. In a terminal use `netback scan`.
+
+**Smart Scan (local AI)** starts off each time you open the app. Enabling it adds an explanation to the next scan. To use it, install and start Ollama in this Ubuntu guest, then download the model once with `ollama pull qwen2.5:0.5b`. Run the scan again with the checkbox selected, or use `netback scan --smart`. NetBack sends aggregate measurements and recent GUI event categories to 127.0.0.1:11434. The model provides text only. If it is unavailable, the measured results still appear. Download the model while Internet access works.
+
+Open **Trust a connection** while the selected wired connection is healthy. Review the trusted DNS servers and connectivity check. Once saved, the GUI and CLI reuse these settings. With two active adapters, inspect their addresses and routes in the interface list. Use a single approved active wired connection for a repair test.
 
 The activity panel records observed changes while the window is open. An adapter disappearing from the system, a present adapter losing carrier, and a connection profile deactivating are separate events. A change between polling intervals may be missed.
 

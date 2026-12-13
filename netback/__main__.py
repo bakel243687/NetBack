@@ -18,6 +18,8 @@ from .rules import Evidence, classify
 def main():
     cli = argparse.ArgumentParser(description="NetBack · local IPv4 network recovery")
     commands = cli.add_subparsers(dest="command", required=True)
+    scan = commands.add_parser("scan", help="check system IPv4 connectivity and DNS without setup")
+    scan.add_argument("--smart", action="store_true", help="add an optional local Ollama explanation")
     commands.add_parser("gui", help="open the desktop app")
     commands.add_parser("setup", help="remember a trusted wired connection")
     listing = commands.add_parser("interfaces", help="list interfaces, addresses, and default routes")
@@ -44,11 +46,15 @@ def main():
     choice.add_argument("--clear", action="store_true")
     if len(sys.argv) == 1:
         print("NetBack · network diagnostics and recovery")
-        print("Start with netback diagnose." if settings_path().exists() else "First time? Run netback setup on a working connection.")
+        print("Start with netback scan to assess connectivity and DNS.")
         print("Use netback interfaces to see your connections, or netback --help for all commands.")
         return
     args = cli.parse_args()
     try:
+        if args.command == "scan":
+            from .scan import scan_result
+            print(*scan_result(args.smart), sep="\n")
+            return
         if args.command == "gui":
             from .gui import main as open_desktop
             open_desktop()

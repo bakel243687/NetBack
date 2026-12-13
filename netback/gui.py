@@ -1,4 +1,5 @@
 """NetBack desktop interface. Network and disk operations run off the Tk thread."""
+from collections import deque
 from contextlib import closing, nullcontext
 from dataclasses import asdict
 from datetime import datetime
@@ -10,6 +11,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 
+from .scan import scan_result
 from .activity import changes
 from .collector import collect, load_policy, output, parse_resolvers, validate_policy
 from .history import History
@@ -49,8 +51,10 @@ class Desktop:
         self.queue = Queue()
         self.previous = None
         self.monitor_error = None
+        self.recent_changes = deque(maxlen=12)
         self.busy = False
         self.buttons = []
+        self.profile_buttons = []
         style = ttk.Style(root)
         style.theme_use("clam")
         style.configure("TFrame", background="#f1f5f5")
@@ -64,7 +68,7 @@ class Desktop:
         header = ttk.Frame(frame)
         header.pack(fill="x", pady=(0, 12))
         ttk.Label(header, text="NetBack", style="Title.TLabel").pack(side="left")
-        self.setup_btn = ttk.Button(header, text="Setup…", command=self.configure)
+        self.setup_btn = ttk.Button(header, text="Trust a connection…", command=self.configure)
         self.setup_btn.pack(side="right")
         self.buttons.append(self.setup_btn)
         replay = ttk.Button(header, text="Open capture…", command=self.replay)
@@ -84,13 +88,23 @@ class Desktop:
         self.devices.pack(fill="x")
         controls = ttk.Frame(home)
         controls.pack(fill="x", pady=10)
-        for name, action, apply in [("Diagnose", "diagnose", False), ("Preview repair", "repair", False),
+        scan_button = ttk.Button(controls, text="Scan network", command=self.start_scan)
+        scan_button.pack(side="left")
+        self.smart = tk.BooleanVar(value=False)
+        smart_button = ttk.Checkbutton(controls, text="Smart Scan (local AI)", variable=self.smart)
+        smart_button.pack(side="left", padx=8)
+        self.buttons.extend([scan_button, smart_button])
+        controls = ttk.Frame(home)
+        controls.pack(fill="x", pady=(0, 8))
+        for name, action, apply in [("Check trusted profile", "diagnose", False), ("Preview repair", "repair", False),
                                     ("Apply repair", "repair", True), ("Preview DNS trial", "trial", False),
                                     ("Apply DNS trial", "trial", True)]:
             b = ttk.Button(controls, text=name, command=lambda a=action,w=apply:self.action(a,w))
             b.pack(side="left", padx=(0,4))
             self.buttons.append(b)
-        self.result = tk.StringVar(value="Ready" if settings_path().is_file() else "Choose Setup to save a trusted connection.")
+            self.profile_buttons.append(b)
+        self.update_profile_buttons()
+        self.result = tk.StringVar(value="Scan your network to check IPv4 connectivity and DNS.")
         ttk.Label(home, textvariable=self.result, font=("Sans",12,"bold")).pack(anchor="w")
         self.details = ScrolledText(home, height=6, wrap="word", state="disabled")
         self.details.pack(fill="both", expand=True, pady=(4,10))
@@ -152,6 +166,19 @@ class Desktop:
             if self.previous is None:
                 self.log(f"Monitoring {len(rows)} system interfaces.")
             else:
+                old = {row["device"]:row for row in self.previous}
+                new = {row["device"]:row for row in rows}
+                if old.keys() - new.keys():
+                    self.recent_changes.append("adapter disappeared")
+                if new.keys() - old.keys():
+                    self.recent_changes.append("adapter appeared")
+                for dev in old.keys() & new.keys():
+                    for field in ("carrier", "resolvers", "default_routes", "addresses", "profile"):
+                        if old[dev][field] != new[dev][field]:
+                            event = field + " changed"
+                            if field == "carrier":
+                                event = "link signal restored" if new[dev][field] else "link signal lost"
+                            self.recent_changes.append(event)
                 for msg in changes(self.previous, rows):
                     self.log(msg)
             if rows != self.previous:
@@ -175,6 +202,7 @@ class Desktop:
             self.busy = False
             for b in self.buttons:
                 b.state(["!disabled"])
+            self.update_profile_buttons()
             if error:
                 self.result.set("Action could not finish")
                 self.replace(self.details, error)
@@ -190,6 +218,20 @@ class Desktop:
         widget.delete("1.0","end")
         widget.insert("1.0",text)
         widget.configure(state="disabled")
+
+    def update_profile_buttons(self):
+        for button in self.profile_buttons:
+            button.state(["!disabled"] if settings_path().is_file() else ["disabled"])
+
+    def start_scan(self):
+        smart = self.smart.get()
+        recent = tuple(self.recent_changes)
+        def show(result):
+            title, text = result
+            self.result.set(title)
+            self.replace(self.details, text)
+            self.log(title + ".")
+        self.task("Checking IPv4 connectivity and DNS…", lambda: scan_result(smart, recent), show)
 
     def replay(self):
         path = filedialog.askopenfilename(title="Replay a saved observation", filetypes=[("JSON capture", "*.json")])
