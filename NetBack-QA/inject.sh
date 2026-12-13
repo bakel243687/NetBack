@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # On the Ubuntu test VM, run as your normal user from its VirtualBox console.
 set -Eeuo pipefail
+dual=0
 case "${1:-}" in
+  dns-dual) test_case=dns; dual=1 ;;
   baseline|dns|dhcp) test_case=$1 ;;
-  *) echo "Usage: bash netback-break.sh baseline|dns|dhcp"; exit 2 ;;
+  *) echo "Usage: bash netback-break.sh baseline|dns|dns-dual|dhcp"; exit 2 ;;
 esac
 fail() { echo "STOP: $*" >&2; exit 1; }
 [[ $EUID != 0 && -z ${SSH_CONNECTION:-}${SSH_TTY:-} ]] || fail "Use a normal user at the VM console."
@@ -26,7 +28,9 @@ unit=netback-test-dns-${out##*-}
 probe=1.1.1.1; port=443
 name=a.root-servers.net; expected=198.41.0.4
 printf 'Case: %s. TCP target: %s:%s. DNS check: %s -> %s. Evidence: %s\n' "$test_case" "$probe" "$port" "$name" "$expected" "$out"
-if [[ $test_case == baseline ]]; then
+if (( dual )); then
+  echo "Dual Ethernet test. Only enp0s3 DNS will be changed. Use a VM snapshot and the VirtualBox console."
+elif [[ $test_case == baseline ]]; then
   echo "Baseline only: temporarily disconnect enp0s8, measure enp0s3 and reconnect enp0s8. Use the VirtualBox console."
 else
   echo "This temporarily disconnects enp0s8 and changes networking on enp0s3. Use a VM snapshot and the VirtualBox console."
@@ -54,6 +58,20 @@ current = parse_resolvers(output("nmcli", "-g", "IP4.DNS", "device", "show", dev
 if saved["resolvers"] != current:
     sys.exit("Current DNS differs from your trusted settings. Diagnose the existing difference before injecting a fault.")
 PYCHECK
+fi
+if (( dual )); then
+  /usr/bin/python3 -I - "$dev" "$other" <<'PYDUAL'
+from netback.collector import collect, load_policy
+from netback.rules import classify
+from netback.setup import settings_path
+import sys
+e = collect(sys.argv[1], load_policy(settings_path()))
+status, reason = classify(e)
+if status != "healthy" or sys.argv[2] not in e.peers:
+    sys.exit(f"Dual-link baseline refused: {status}. {reason}")
+PYDUAL
+  nmcli -g GENERAL.CON-UUID,IP4.ADDRESS,IP4.DNS device show "$other" > "$out/peer-before.txt"
+  ip -4 route show dev "$other" >> "$out/peer-before.txt"
 fi
 sudo -v
 if [[ $test_case == dns ]]; then
@@ -85,7 +103,9 @@ trap 'exit 130' INT TERM HUP
   echo 'set -u'
   echo 'rc=0'
   printf 'sudo nmcli -w 30 con up uuid %q ifname %q || rc=1\n' "$original" "$dev"
-  printf 'sudo nmcli -w 30 con up uuid %q ifname %q || rc=1\n' "$second" "$other"
+  if (( ! dual )); then
+    printf 'sudo nmcli -w 30 con up uuid %q ifname %q || rc=1\n' "$second" "$other"
+  fi
   if [[ $test_case == dns ]]; then
     printf 'if systemctl is-active --quiet %q; then sudo systemctl stop %q || rc=1; fi\n' "$unit.service" "$unit.service"
     echo 'sudo resolvectl flush-caches || rc=1'
@@ -108,8 +128,11 @@ if [[ $test_case == dns ]]; then
   fi
   echo "The test DNS service expires in 30 minutes. Run restore.sh to restore both adapters before then."
 fi
-detached=1
-sudo nmcli -w 15 device disconnect "$other"
+if (( ! dual )); then
+  detached=1
+  sudo nmcli -w 15 device disconnect "$other"
+fi
+ip -j -4 route show default > "$out/routes-baseline.json"
 python3 - "$dev" "$probe" "$port" "$name" "$expected" <<'PYBASE' | tee "$out/baseline.txt"
 import json, socket, subprocess, sys, time
 dev, probe, port, name, expected = sys.argv[1:]
@@ -170,9 +193,21 @@ if [[ $test_case == dns ]]; then
   changed=1
   sudo nmcli device modify "$dev" ipv4.ignore-auto-dns yes ipv4.dns 127.0.0.77
   sudo resolvectl flush-caches
-  lookup_rc=0
-  timeout 4 getent ahostsv4 "$name." >/dev/null || lookup_rc=$?
-  [[ $lookup_rc == 2 ]] || fail "Expected a prompt negative lookup, got exit $lookup_rc."
+  ip -j -4 route show default > "$out/routes-injected.json"
+  if (( dual )); then
+    netback diagnose --json | tee "$out/injected.json"
+    /usr/bin/python3 - "$out/injected.json" <<'PYINJECT'
+import json, sys
+with open(sys.argv[1]) as stream:
+    result = json.load(stream)
+if result["diagnosis"] != "dns_drift" or "enp0s8" not in result["evidence"]["peers"]:
+    sys.exit("Could not verify the injected link fault. Restoring enp0s3.")
+PYINJECT
+  else
+    lookup_rc=0
+    timeout 4 getent ahostsv4 "$name." >/dev/null || lookup_rc=$?
+    [[ $lookup_rc == 2 ]] || fail "Expected a prompt negative lookup, got exit $lookup_rc."
+  fi
   wanted=dns_drift
 else
   gateway=$(ip -4 route show default dev "$dev" | awk '$1=="default" && $2=="via" {print $3}')

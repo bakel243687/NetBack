@@ -16,7 +16,13 @@
     "addresses": null,
     "default_gateways": null,
     "approved_dns": null,
-    "portal": null
+    "portal": null,
+    "host_dns": null,
+    "link_servers": null,
+    "peers": {},
+    "path": {},
+    "metric_auto": null,
+    "blocked": ""
   },
   "diagnosis": "link_down",
   "reason": "The selected interface reports no carrier."

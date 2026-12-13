@@ -1,20 +1,28 @@
-# NetBack alpha 7.2.2 acceptance register
+# NetBack 7.2.3 · Ubuntu VM acceptance
 
-## Start here
+Start with both saved profiles active and the previous injection cleaned up. Use the console of a disposable Ubuntu guest with systemd-resolved and dnsmasq-base. Verify `dpkg-query -W netback` shows `0.1.0~alpha7.2.3`. Use the QA directory as the normal user. The Internet test profile must trust the currently working DNS on enp0s3.
 
-Install the new Debian package and check `dpkg-query -W netback`. Expect `0.1.0~alpha7.2.2`. Use system Python from the extracted NetBack-QA directory. Finish the earlier crash test with its own restore.sh first.
+## Live queue
+
+1. Run `netback diagnose --json`. Check that enp0s8 appears in peers and the result is healthy. A refusal names the condition to inspect. Keep both interfaces connected for these cases.
+2. Run `bash dual-test.sh rollback`. Type TEST at both prompts. Expect observed recovery DNS then rolled_back, the original 127.0.0.77 and dns_drift. Compare the recorded routes. A confirmed rollback accepts an automatic 20000 metric adjustment only when the selected path and peer checks still pass.
+3. Run `bash dual-test.sh learning`. Expect two verified rollbacks with scores −1, −1 and a suppressed third attempt. The QA override targets only the selected link using resolvectl. The third attempt is guarded against a real write. History uses a temporary directory.
+4. Run `bash dual-test.sh repair`. Confirm the preview before typing APPLY. Expect repaired and healthy with two successful verification rounds. This case uses the installed CLI and normal user history.
+5. For a GUI test, run `bash inject.sh dns-dual`, then Check trusted profile, Preview repair and Apply repair. Record the results and use the printed restore.sh manually. Also use this manual mode to test process loss with the observer described below.
+
+The three dual-test.sh runs create separate evidence directories and invoke their own restore.sh on exit after successful injection. Keep the printed manual cleanup path in case the VM or runner is interrupted. The 30-minute expiry only stops the local listener. Check both profiles, the original DNS and absence of the 127.0.0.77:53 listener after cleanup. If a case fails, keep its output for diagnosis. The peer sampling compares profile, IPv4 addresses, DNS and routes at intervals. Confirm continuous service separately with a known reachable internal endpoint during recording. Sampling can miss short interruptions.
+
+Legacy `bash inject.sh dns`, `dhcp` and `baseline` exercise the isolated path and temporarily disconnect enp0s8. For a single-link comparison run the old dns injection, then rollback-check.py rollback or live-learning.py, then the exact restore.sh. Never count simulations as VM passes.
+
+## Previous 7.2.2 observations
+
+Checkpoint 7 restored DNS but reported a default_gateways mismatch. The measured metric was 20100 after rollback and 100 after cleanup. The immediate pre-repair value was not recorded. Checkpoint 8 gave the same mismatch on the first live learning attempt and score 0. Repeat both cases on this build.
 
 ### Isolated learning checks
 
 Run `/usr/bin/python3 learning-check.py` without sudo. This uses simulated adapters and observations, actual NetBack logic and a fresh private SQLite database reopened between attempts. Off and both mocked model transports should show two rollbacks, scores [-1, -1], a suppressed third attempt, two DNS writes and a fresh preview for a changed policy revision. Mock responses deliberately recommend a retry. They cannot authorize one.
 
 Run `/usr/bin/python3 learning-check.py --mode local` with Ollama and qwen2.5:0.5b installed. For a real online response, `/usr/bin/python3 learning-check.py --mode online` sends a synthetic scan to OpenAI with your API key and may incur API charges. Use --model NAME to override either default. An unavailable provider is incomplete. Review each explanation for reachable TCP, failed name lookup, and no invented cause or claimed repair. These probes measure response quality and decision isolation. The model sees aggregate measurements without scores or repair history.
-
-### Live acceptance on the disposable Ubuntu VM
-
-Repeat forced rollback (case 3 below) first. Require rolled_back, matching saved DNS and restored fault. Clean up. Run a fresh `bash inject.sh dns` and keep its exact restore command. After Fault injected, run `/usr/bin/python3 live-learning.py | tee ~/netback-learning.txt` from the VM console. Avoid concurrent repairs. This test uses temporary history, two real DNS applications and a per-link systemd-resolved override to the injected DNS after each healthy change. It needs sudo for resolvectl. Normal NetBack verification must detect each failed OS lookup and confirm rollback. The third attempt has a guard against unexpected writes. Require two checkpoints, two writes, two overrides and suppressed with scores [-1, -1]. If another network event overwrites the override or a check fails, retain the result as incomplete.
-
-Run this injection’s restore.sh even on failure. Confirm both adapters are connected, the test listener is gone and `resolvectl dns enp0s3` shows the original servers. The DNS test service expires in 30 minutes. Expiration alone leaves adapter cleanup to restore.sh.
 
 ## Alpha 7.2.1 VM evidence
 
@@ -30,7 +38,7 @@ Forced rollback restored 127.0.0.77, blank saved DNS, failed lookup and dns_drif
 | DHCP default-route recovery on Ubuntu 24.04 VM | Live pass. The default route was absent before repair. likely_dhcp → reactivate_dhcp → repaired. Before cleanup the route returned via 10.0.2.2, source 10.0.2.15, metric 100; final diagnosis healthy. History epoch 1796971760, elapsed 12,389 ms, same profile as the DNS run. New lease acquisition and persistent DHCP outage remain unverified. |
 | DNS repair history | Live pass. Profile 1eef7e45-3b9d-3043-bee3-fc5925c90273, epoch 1796971084, 12,434 ms. This is one successful transaction. Earlier preflight refusals were observed. No success-rate estimate. |
 | Dual-interface refusal | Live observed on enp0s3 with enp0s8 active. Diagnosis returned unsupported and repair returned no_safe_action. |
-| Automated tests | 42 passed against Python modules extracted from the Debian package. Current evidence files refer to 7.2.2. No guest network changes in that suite. |
+| Automated tests | 42 passed against Python modules extracted from the Debian package. Current evidence files refer to 7.2.3. No guest network changes in that suite. |
 | CLI replay | Five saved fixture results under evidence/. Healthy, link down, probable DHCP issue, DNS drift and inconclusive reachability matched expectations. |
 
 ## Changes to track

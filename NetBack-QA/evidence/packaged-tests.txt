@@ -20,6 +20,18 @@ test_create_timeout_returns_without_retry (test_nm.WireTests.test_create_timeout
 test_device_activation_state (test_nm.WireTests.test_device_activation_state) ... ok
 test_existing_device_checkpoint_blocks_create (test_nm.WireTests.test_existing_device_checkpoint_blocks_create) ... ok
 test_get_applied_to_reapply_preserves_types (test_nm.WireTests.test_get_applied_to_reapply_preserves_types) ... ok
+test_dns_routing_domain_refused (test_paths.PathTests.test_dns_routing_domain_refused) ... ok
+test_dual_host_failure_prevents_commit (test_paths.PathTests.test_dual_host_failure_prevents_commit) ... ok
+test_failed_metric_recovery_keeps_zero_score (test_paths.PathTests.test_failed_metric_recovery_keeps_zero_score) ... ok
+test_host_success_cannot_mask_broken_link (test_paths.PathTests.test_host_success_cannot_mask_broken_link) ... ok
+test_metric_change_during_rollback_allows_learning (test_paths.PathTests.test_metric_change_during_rollback_allows_learning) ... ok
+test_missing_default_with_peer_blocks_dhcp (test_paths.PathTests.test_missing_default_with_peer_blocks_dhcp) ... ok
+test_only_automatic_penalty_on_same_path_is_accepted (test_paths.PathTests.test_only_automatic_penalty_on_same_path_is_accepted) ... ok
+test_peer_change_before_or_after_apply (test_paths.PathTests.test_peer_change_before_or_after_apply) ... ok
+test_secondary_without_default (test_paths.PathTests.test_secondary_without_default) ... ok
+test_split_link_override_is_ineligible_for_new_write (test_paths.PathTests.test_split_link_override_is_ineligible_for_new_write) ... ok
+test_tied_or_better_default_refused (test_paths.PathTests.test_tied_or_better_default_refused) ... ok
+test_wrong_selected_path_refused (test_paths.PathTests.test_wrong_selected_path_refused) ... ok
 test_custom_and_reset_legacy (test_preferences.PreferencesTests.test_custom_and_reset_legacy) ... ok
 test_dhcp_conditions_and_dns_disabled (test_preferences.PreferencesTests.test_dhcp_conditions_and_dns_disabled) ... ok
 test_failed_dns_verification_keeps_settings (test_preferences.PreferencesTests.test_failed_dns_verification_keeps_settings) ... ok
@@ -50,6 +62,6 @@ test_short_repair_previews (test_setup.SetupTests.test_short_repair_previews) ..
 test_two_devices_need_selection (test_setup.SetupTests.test_two_devices_need_selection) ... ok
 
 ----------------------------------------------------------------------
-Ran 50 tests in 1.217s
+Ran 62 tests in 0.619s
 
 OK

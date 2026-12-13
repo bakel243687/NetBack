@@ -16,7 +16,13 @@
     "addresses": null,
     "default_gateways": null,
     "approved_dns": null,
-    "portal": null
+    "portal": null,
+    "host_dns": null,
+    "link_servers": null,
+    "peers": {},
+    "path": {},
+    "metric_auto": null,
+    "blocked": ""
   },
   "diagnosis": "dns_drift",
   "reason": "The TCP service responded, two OS lookups failed, and active DNS differs from approved DNS."

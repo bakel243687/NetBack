@@ -16,7 +16,13 @@
     "addresses": null,
     "default_gateways": null,
     "approved_dns": null,
-    "portal": null
+    "portal": null,
+    "host_dns": null,
+    "link_servers": null,
+    "peers": {},
+    "path": {},
+    "metric_auto": null,
+    "blocked": ""
   },
   "diagnosis": "likely_dhcp",
   "reason": "The DHCP profile has carrier but lacks a usable IPv4 address or default route."
