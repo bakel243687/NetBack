@@ -21,6 +21,11 @@ class NetworkManager:
         return self.bus.call_sync(NM, path, interface, method, self.variant(signature, args),
                                   None, self.gio.DBusCallFlags.NONE, timeout_ms, None)
 
+    def activated(self):
+        reply = self.call(self.path, "org.freedesktop.DBus.Properties", "Get",
+                          "(ss)", (DEVICE, "State"))
+        return reply.unpack()[0] == 100  # NM_DEVICE_STATE_ACTIVATED
+
     def snapshot(self):
         reply = self.call(self.path, DEVICE, "GetAppliedConnection", "(u)", (0,))
         settings = {}
@@ -43,13 +48,13 @@ class NetworkManager:
 
         for existing in prop(ROOT, NM, "Checkpoints"):
             if self.path in prop(existing, NM + ".Checkpoint", "Devices"):
-                raise RuntimeError(f"{self.device} is covered by {existing}. Wait for that checkpoint "
+                raise RuntimeError(f"{self.device} is covered by {existing}. Check for an ongoing repair. Wait for that checkpoint "
                                    "to finish before retrying. No repair was applied.")
         try:
             return self.call(ROOT, NM, "CheckpointCreate", "(aouu)", ([self.path], 90, 0)).unpack()[0]
         except Exception as exc:
             raise RuntimeError(f"CheckpointCreate was not confirmed ({exc}). No repair was applied. "
-                               "A checkpoint may still exist. Wait for it to clear before retrying.") from exc
+                               "A checkpoint may still exist (requested lifetime 90 seconds). Wait for it to clear before retrying.") from exc
 
     def apply(self, settings, version, servers):
         settings = {group: dict(props) for group, props in settings.items()}

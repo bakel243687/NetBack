@@ -2,7 +2,7 @@
 
 ## Desktop quick start
 
-Install the downloaded package on an Ubuntu desktop with `sudo apt install ~/Downloads/netback-alpha7.2.1.deb`. Open **NetBack** from Applications or run `netback gui` as your usual user. The CLI works on a headless guest.
+Install the downloaded package on an Ubuntu desktop with `sudo apt install ~/Downloads/netback-alpha7.2.2.deb`. Open **NetBack** from Applications or run `netback gui` as your usual user. The CLI works on a headless guest.
 
 Choose **Scan network** immediately, even with multiple adapters. It lists the active configuration and tests the system-selected IPv4 path to 1.1.1.1:443 and system resolution of a.root-servers.net. An isolated lab can fail these public checks by design. Choose **Check trusted profile** for your configured lab endpoint. In a terminal use `netback scan`.
 
@@ -61,3 +61,9 @@ Python 3.11+ suffices for fixtures. Live mode additionally requires Debian Netwo
 ## Distribution and verification
 
 dist/ contains an experimental Debian package and its checksum. packaging/build-deb.sh rebuilds it. There are no installation scripts that change the network. Automated tests exercise diagnosis, D-Bus message encoding, transactional behavior and history. The VM acceptance scenarios and package installation/upgrade/removal on an actual guest remain unverified. VERIFY.txt records checks run for this bundle.
+
+## Alpha 7.2.2 verification
+
+After one rollback request, NetBack checks activation and compares the applied settings and baseline observations up to 12 times. It stops retrying after 15 seconds, allowing any running probe to finish. Unconfirmed restoration reports the checkpoint and mismatch or observation error. The checkpoint lifetime is 90 seconds from creation.
+
+Use `netback history --last 10 --json` to inspect scores. A committed success scores +1. A supported, same-profile failure with failed or unexpected DNS or a likely DHCP fault scores −1 only after confirmed rollback. Other recorded outcomes score 0. Preflight refusals, previews and suppression add no rows. The last two nonzero scores for the same context must both be −1 to block another repair. The context includes the policy, action, device, DHCP mode, ordered active DNS and address/route availability. Actual IP and gateway values are not part of the key. The per-user history retains up to 1,000 events for up to 30 days. Smart Scan provides explanations only.

@@ -22,7 +22,7 @@ second=$(active_uuid "$other")
 [[ $original =~ ^[a-fA-F0-9-]{36}$ && $second =~ ^[a-fA-F0-9-]{36}$ ]] || fail "Expected your two original active wired profiles."
 [[ $(nmcli -g ipv4.method connection show uuid "$original") == auto ]] || fail "Expected DHCP on enp0s3."
 out=$(mktemp -d "$HOME/netback-test-${test_case}-XXXXXXXX")
-unit=netback-test-dns-$$
+unit=netback-test-dns-${out##*-}
 probe=1.1.1.1; port=443
 name=a.root-servers.net; expected=198.41.0.4
 printf 'Case: %s. TCP target: %s:%s. DNS check: %s -> %s. Evidence: %s\n' "$test_case" "$probe" "$port" "$name" "$expected" "$out"
@@ -56,6 +56,18 @@ if saved["resolvers"] != current:
 PYCHECK
 fi
 sudo -v
+if [[ $test_case == dns ]]; then
+  # Check both protocols before disconnecting either adapter.
+  listeners=$(sudo ss -H -lntup 'sport = :53')
+  occupied=$(awk '$5 == "127.0.0.77:53" || $5 == "0.0.0.0:53" || $5 == "*:53"' <<< "$listeners")
+  if [[ -n $occupied ]]; then
+    echo "$occupied" >&2
+    while read -r pid; do
+      sudo systemctl status "$pid" --no-pager --lines=0 >&2 || true
+    done < <(grep -oE 'pid=[0-9]+' <<< "$occupied" | cut -d= -f2 | sort -u)
+    fail "Port 127.0.0.77:53 is occupied. Finish the previous test with its restore.sh. Both adapters are still connected."
+  fi
+fi
 changed=0; detached=0; service=0
 cleanup() {
   rc=$?; trap - EXIT INT TERM HUP; set +e
@@ -82,6 +94,20 @@ trap 'exit 130' INT TERM HUP
   echo 'exit "$rc"'
 } > "$out/restore.sh"
 printf 'Manual cleanup: bash %q\n' "$out/restore.sh"
+if [[ $test_case == dns ]]; then
+  # A local resolver that gives a prompt negative answer avoids confusing a timeout with DNS drift.
+  service=1
+  sudo systemd-run --quiet --collect --property=RuntimeMaxSec=30min --unit="$unit" \
+    "$dnsmasq_bin" --keep-in-foreground --conf-file=/dev/null --port=53 \
+    --bind-interfaces --listen-address=127.0.0.77 --no-hosts --no-resolv \
+    --local="/$name/" --pid-file=
+  sleep 1
+  if ! sudo systemctl is-active --quiet "$unit.service"; then
+    sudo journalctl -b -u "$unit.service" -n 12 --no-pager >&2 || true
+    fail "Could not start $unit.service. Both adapters are still connected."
+  fi
+  echo "The test DNS service expires in 30 minutes. Run restore.sh to restore both adapters before then."
+fi
 detached=1
 sudo nmcli -w 15 device disconnect "$other"
 python3 - "$dev" "$probe" "$port" "$name" "$expected" <<'PYBASE' | tee "$out/baseline.txt"
@@ -140,14 +166,7 @@ if [[ $test_case == baseline ]]; then
   exit 0
 fi
 if [[ $test_case == dns ]]; then
-  # A local resolver that gives a prompt negative answer avoids confusing a timeout with DNS drift.
-  service=1
-  sudo systemd-run --quiet --unit="$unit" \
-    "$dnsmasq_bin" --keep-in-foreground --conf-file=/dev/null --port=53 \
-    --bind-interfaces --listen-address=127.0.0.77 --no-hosts --no-resolv \
-    --local="/$name/" --pid-file=
-  sleep 1
-  sudo systemctl is-active --quiet "$unit.service" || fail "Local test DNS service did not start."
+  sudo systemctl is-active --quiet "$unit.service" || fail "Test DNS stopped during baseline checks."
   changed=1
   sudo nmcli device modify "$dev" ipv4.ignore-auto-dns yes ipv4.dns 127.0.0.77
   sudo resolvectl flush-caches

@@ -65,3 +65,28 @@ class RepairTests(unittest.TestCase):
         self.nm.apply.side_effect = RuntimeError("version mismatch")
         self.assertEqual(self.execute(self.bad, self.bad, self.bad), "rolled_back")
         self.nm.commit.assert_not_called()
+
+    def test_waits_for_activation_and_retries_partial_snapshot(self):
+        self.nm.activated.side_effect = [False, True, True, True]
+        self.nm.snapshot.side_effect = [(self.settings, 7), RuntimeError("not ready"),
+                                        ({}, 8), (self.settings, 9)]
+        self.assertEqual(self.execute(*([self.bad] * 5)), "rolled_back")
+        self.nm.rollback.assert_called_once()
+        self.nm.apply.assert_called_once()
+        self.assertEqual(self.nm.activated.call_count, 4)
+
+    def test_reports_exact_mismatches_without_accepting_new_dns(self):
+        self.nm.snapshot.side_effect = [(self.settings, 7)] + [({}, 8)] * 12
+        observed = Mock(side_effect=[self.bad] * 3 + [self.good] * 12)
+        result = repair("eth0", self.p, True, adapter=self.factory, observe=observed,
+                        pause=lambda _: None)
+        self.assertEqual(result["outcome"], "rollback_unverified")
+        self.assertIn("connection, resolvers", result["reason"])
+        self.nm.rollback.assert_called_once()
+        self.assertEqual(self.nm.activated.call_count, 12)
+
+    def test_stuck_device_has_bounded_retries(self):
+        self.nm.activated.return_value = False
+        self.assertEqual(self.execute(self.bad, self.bad, self.bad), "rollback_unverified")
+        self.assertEqual(self.nm.activated.call_count, 12)
+        self.nm.snapshot.assert_called_once()

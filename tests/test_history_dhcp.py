@@ -77,3 +77,39 @@ class Tests(unittest.TestCase):
         self.history.record("k", "profile", "f", "a", "repaired", 1, 2)
         self.history.clear()
         self.assertEqual(self.history.rows(1), [])
+
+    def test_unverified_and_forced_exceptions_have_zero_weight(self):
+        self.nm.apply.side_effect = RuntimeError("forced")
+        self.assertEqual(self.execute([self.drift] * 3), "rolled_back")
+        self.nm.apply.side_effect = None
+        self.nm.rollback.return_value = False
+        self.assertEqual(self.execute([self.drift] * 3), "rollback_unverified")
+        self.assertEqual([r["score"] for r in self.history.rows(2)], [0, 0])
+
+    def test_success_breaks_streak_and_neutral_is_skipped(self):
+        for score in [-1, 1, -1, 0]:
+            self.history.record("k", "p", "f", "a", "sample", score, 5)
+        self.assertFalse(self.history.suppressed("k"))
+        self.history.record("k", "p", "f", "a", "rolled_back", -1, 5)
+        self.assertTrue(self.history.suppressed("k"))
+        self.assertFalse(self.history.suppressed("other"))
+        with self.history.db:
+            self.history.db.execute("UPDATE events SET time=0 WHERE rowid < 5")
+        self.assertFalse(self.history.suppressed("k"))
+
+    def test_dhcp_suppression_without_third_reactivation(self):
+        for _ in range(2):
+            self.assertEqual(self.execute([self.missing] * 16), "rolled_back")
+        self.assertEqual(self.execute([self.missing]), "suppressed")
+        self.assertEqual(self.nm.reactivate.call_count, 2)
+        self.assertEqual(self.nm.checkpoint.call_count, 2)
+        self.assertEqual(len(self.history.rows(5)), 2)
+
+    def test_context_boundaries(self):
+        key = self.history.key(self.policy, "restore_dns", self.drift)
+        for field in ("device", "dhcp", "resolvers", "route", "address"):
+            other = replace(self.drift, **{field: None})
+            self.assertNotEqual(key, self.history.key(self.policy, "restore_dns", other))
+        self.assertNotEqual(key, self.history.key(self.policy, "trial_dns", self.drift))
+        other = replace(self.drift, addresses=["192.0.2.8/24"], default_gateways=["192.0.2.1@5"])
+        self.assertEqual(key, self.history.key(self.policy, "restore_dns", other))

@@ -40,8 +40,8 @@ class History:
         return hashlib.sha256(json.dumps(context, sort_keys=True).encode()).hexdigest()
 
     def suppressed(self, key):
-        scores = self.db.execute("SELECT score FROM events WHERE context=? AND score!=0 "
-                                 "ORDER BY rowid DESC LIMIT 2", (key,)).fetchall()
+        scores = self.db.execute("SELECT score FROM events WHERE context=? AND score!=0 AND time>=? "
+                                 "ORDER BY rowid DESC LIMIT 2", (key, int(time.time()) - 30 * 86400)).fetchall()
         return [r[0] for r in scores] == [-1, -1]
 
     def record(self, key, profile, fault, action, outcome, score, elapsed):
@@ -53,7 +53,7 @@ class History:
 
     def rows(self, limit):
         return [dict(row) for row in self.db.execute(
-            "SELECT time,profile,fault,action,outcome,elapsed_ms FROM events ORDER BY rowid DESC LIMIT ?", (limit,))]
+            "SELECT time,profile,fault,action,outcome,score,elapsed_ms FROM events ORDER BY rowid DESC LIMIT ?", (limit,))]
 
     def clear(self):
         with self.db:

@@ -54,3 +54,10 @@ class WireTests(unittest.TestCase):
                 else:
                     self.assertEqual(updated["ipv4"]["dns"], list(struct.unpack("=I", socket.inet_aton("192.168.77.1"))))
                 self.assertEqual(original, settings)
+
+    def test_device_activation_state(self):
+        nm = object.__new__(NetworkManager)
+        nm.path = "/device"
+        for state in (70, 100, 110):
+            nm.call = Mock(return_value=GLib.Variant("(v)", (GLib.Variant("u", state),)))
+            self.assertEqual(nm.activated(), state == 100)

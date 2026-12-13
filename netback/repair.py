@@ -6,6 +6,48 @@ from .nm import NetworkManager
 from .rules import classify
 
 
+def restoration_mismatches(original, restored, before, current):
+    differences = []
+    for group in sorted(original.keys() | restored.keys()):
+        if group not in original or group not in restored:
+            differences.append(group)
+            continue
+        old, new = original[group], restored[group]
+        for key in sorted(old.keys() | new.keys()):
+            if old.get(key) != new.get(key):
+                differences.append(f"{group}.{key}")
+    for field in ("supported", "profile", "link", "address", "route", "tcp", "dhcp",
+                  "resolvers", "addresses", "default_gateways"):
+        if getattr(current, field) != getattr(before, field):
+            differences.append(field)
+    if current.dns not in (before.dns, "expected"):
+        differences.append("dns")
+    return differences
+
+
+def verify_restoration(nm, original, before, policy, observe, pause, clock):
+    # CheckpointRollback can return while the connection is still reactivating.
+    deadline = clock() + 15
+    for attempt in range(12):
+        if attempt:
+            pause(1)
+        try:
+            if not nm.activated():
+                detail = "device is still reactivating"
+            else:
+                restored, _ = nm.snapshot()
+                current = observe(before.device, policy)
+                differences = restoration_mismatches(original, restored, before, current)
+                if not differences:
+                    return None
+                detail = "mismatched fields: " + ", ".join(differences)
+        except Exception as error:
+            detail = f"observation failed: {error}"
+        if clock() >= deadline:
+            break
+    return detail
+
+
 def repair(device, policy, apply=False, *, adapter=NetworkManager, observe=collect, pause=time.sleep,
            clock=time.monotonic, history=None, trial=False):
     def result(outcome, reason):
@@ -101,15 +143,13 @@ def repair(device, policy, apply=False, *, adapter=NetworkManager, observe=colle
         if checkpoint is None:
             return result("no_safe_action", f"Preflight or checkpoint failed: {exc}")
         try:
-            ok = nm.rollback(checkpoint)
-            restored, _ = nm.snapshot()
-            e = observe(device, policy)
-            health = all(getattr(e, k) == getattr(before, k) for k in
-                         ("supported", "profile", "link", "address", "route", "tcp", "dhcp", "resolvers",
-                          "addresses", "default_gateways"))
-            if ok and original == restored and health and (e.dns == before.dns or e.dns == "expected"):
-                return finish("rolled_back", f"{exc} Original settings and baseline checks confirmed.",
-                              -1 if failure_confirmed else 0)
+            if not nm.rollback(checkpoint):
+                return finish("rollback_unverified", f"{exc} NetworkManager did not confirm rollback "
+                              f"for {device} on {checkpoint}.")
+            detail = verify_restoration(nm, original, before, policy, observe, pause, clock)
         except Exception as rollback_error:
-            return finish("rollback_unverified", f"{exc} Restoration could not be confirmed: {rollback_error}")
-        return finish("rollback_unverified", f"{exc} Prior settings or baseline checks could not be confirmed.")
+            return finish("rollback_unverified", f"{exc} Rollback of {checkpoint} raised: {rollback_error}")
+        if detail:
+            return finish("rollback_unverified", f"{exc} Could not verify {checkpoint} on {device}: {detail}.")
+        return finish("rolled_back", f"{exc} Original settings and baseline checks confirmed on {checkpoint}.",
+                      -1 if failure_confirmed else 0)
