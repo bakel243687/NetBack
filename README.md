@@ -1,4 +1,18 @@
-# NetBack · Linux IPv4 recovery lab
+# NetBack
+
+NetBack diagnoses IPv4 connectivity faults on Linux and offers checkpointed DNS and DHCP recovery for trusted NetworkManager profiles.
+
+**Current build · Alpha 7.2.3**  
+[Change history](CHANGELOG.md) · [Installer](archive/netback-alpha7.2.3.deb) · [VM tests](NetBack-QA/TEST-REGISTER.md) · [Architecture](archive/NetBack-Architecture.png) · [Live tracker](archive/NetBack-Hackathon-Tests.xlsx)
+
+The repository root contains the current source. Use `git tag --list` to locate previous versions. The [archive](archive/) preserves the original downloads, architecture files, guides, test scripts and tracker. Run `(cd archive && sha256sum -c SHA256SUMS)` to verify them.
+
+## Verification status
+
+The Alpha 7.2.3 build passed 62 automated tests. Live dual-interface repair, metric-aware rollback and suppression await Ubuntu VM confirmation. The live tracker records earlier guest observations. Alpha 7.2.2 returned rollback_unverified on a gateway comparison and the first live learning attempt scored zero.
+
+To run the automated suite from the repository root, use `/usr/bin/python3 -m unittest discover -s tests -v`. Build the package with `sh packaging/build-deb.sh`. Use a disposable Ubuntu VM for the interactive network tests in NetBack-QA.
+
 
 ## Dual Ethernet DNS recovery
 
