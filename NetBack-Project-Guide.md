@@ -1,6 +1,20 @@
 # NetBack
+## Alpha 7.4 | Hackathon candidate
+
+Use `netback baseline` on the intended healthy connection to store the current gateway and metric, profile, endpoint and peer identities in a separate per-user reference. Replacing it does not alter repair settings. A competing route remains blocked. When the saved route metric worsens and the endpoint moves to a better-ranked peer, the result is `route_priority_drift`. Missing or mismatched references and ties yield `route_conflict`. A device-bound TCP probe supplies separate evidence. The GUI shows local evidence instead of sending route conflicts to an AI service.
+
+Use `netback diagnose --json` for structured guidance. Run `netback recheck` only when you want NetworkManager to reassess connectivity. It may change route preference under its own policy. NetBack never pins metrics. Check the resulting route and diagnosis. DNS reachability on a displaced interface remains unknown.
+
+## Alpha 7.4 desktop
+
+Startup runs a read-only scan with AI off. This contacts the configured probes. No repair is applied. Overview lists adapters and their lowest-metric default route preference, which can differ from policy routing. Trust is tied to the saved device and profile. Open Settings to change trust, edit repair preferences, open captures or run a DNS trial. History shows up to 100 recent scores across profiles. Preview repair evaluates suppression for the current context. Activity shows session events. The theme resets at launch.
+
+For dns_drift, Smart Scan requests three statuses. NetBack compares them to measurements and writes the summary locally. Unavailable or contradictory responses fall back to measured results. Other diagnoses still use model prose. Model checks can incur charges.
+
 
 ## Dual Ethernet DNS recovery
+
+On a DNS failure the controller tries a version-checked in-place undo while its checkpoint remains armed. It releases the checkpoint only after matching the applied settings, route, peer state and baseline checks. A full checkpoint recovery remains possible on a failed undo or process loss. NetworkManager may then change route priority. Verify both the reported outcome and the endpoint path before starting a second run.
 
 Use `netback diagnose --json` to see the trusted device, path, peer configuration and host lookup. With another wired connection active, direct IPv4 DNS queries test the selected link separately from the host. The trusted interface needs a unique preferred default route and matching paths to the endpoint and approved DNS servers. Ties, conflicting probe domains, unsupported peers and uncertain link DNS prevent repairs. Multi-link mode requires resolvectl with systemd-resolved. DHCP reactivation remains single-link only.
 
@@ -8,19 +22,20 @@ Rollback compares the gateway and selected path. A metric change of exactly 2000
 
 ## Desktop quick start
 
-Install the downloaded package on an Ubuntu desktop with `sudo apt install ~/Downloads/netback-alpha7.2.3.deb`. Open **NetBack** from Applications or run `netback gui` as your usual user. The CLI works on a headless guest.
+Install the downloaded package on an Ubuntu desktop with `sudo apt install ~/Downloads/netback-alpha7.4.deb`. Open **NetBack** from Applications or run `netback gui` as your usual user. The CLI works on a headless guest.
 
 Choose **Scan network** immediately, even with multiple adapters. It lists the active configuration and tests the system-selected IPv4 path to 1.1.1.1:443 and system resolution of a.root-servers.net. An isolated lab can fail these public checks by design. Choose **Check trusted profile** for your configured lab endpoint. In a terminal use `netback scan`.
 
-**Smart Scan** starts off. In the GUI choose **Local · Ollama** or **Online · OpenAI**, review the model name, and click **Scan network**. Choose **Off** to return to measured results alone. The GUI remembers each model choice for the current window.
+**Smart Scan** starts off. In the GUI choose **Local · Ollama**, **Online · Gemini** or **Online · OpenAI**, review the model name, and click **Scan network**. Choose **Off** to return to measured results alone. The GUI remembers each model choice for the current window.
 
 | Mode | CLI | Requirements |
 |---|---|---|
 | Off | `netback scan` | No AI service |
 | Local | `netback scan --smart local` | Ollama running on this machine. Download the default local model once with `ollama pull qwen2.5:0.5b`. |
+| Gemini | `netback scan --smart gemini` | Enter a Google Gemini API key at the hidden prompt or use `GEMINI_API_KEY`. Default model is `gemini-3.1-flash-lite`. |
 | Online | `netback scan --smart online` | Internet access and an OpenAI API key with model access. The default is `gpt-4o-mini`. |
 
-Both interfaces allow changing the model. For example, use `netback scan --smart online --model gpt-4o-mini`. Choose a locally installed model for Ollama or a Chat Completions model for OpenAI. Enter the API key in the masked GUI field or CLI prompt. For unattended CLI use, set `OPENAI_API_KEY` in the process environment. NetBack never saves the key to disk. Your API account may incur charges. The online explanation sends adapter and route counts, TCP and name-lookup outcomes, and recent GUI event types. Interface names, IP addresses, raw logs and repair history stay out of the request. Service failures leave the measured scan available.
+Both interfaces allow changing the model. For example, use `netback scan --smart online --model gpt-4o-mini`. Choose a locally installed model for Ollama or a Chat Completions model for OpenAI. Enter the API key in the masked GUI field or CLI prompt. For unattended OpenAI CLI use, set `OPENAI_API_KEY` in the process environment. NetBack never saves the key to disk. Your API account may incur charges. The online explanation sends adapter and route counts, TCP and name-lookup outcomes, trusted profile diagnosis and probe statuses when configured, and recent GUI event types. Interface names, IP addresses, raw logs and repair history stay out of the request. Service failures leave the measured scan available.
 
 Open **Trust a connection** while the selected wired connection is healthy. Review the trusted DNS servers and connectivity check. Once saved, the GUI and CLI reuse these settings. With two active adapters, inspect their addresses and routes in the interface list. DNS repair can keep a secondary Ethernet connection active when the selected path is unambiguous. DHCP reactivation requires a single connection.
 
@@ -52,7 +67,7 @@ Install the Debian package, then run these commands from any directory as your u
 
 Run setup while the connection is healthy. Choose your Ethernet profile and an Internet or isolated lab check. Confirm the displayed DNS servers only if they are trusted. DHCP repair is a separate opt-in. Setup saves one profile per user; rerunning it replaces the selection only after confirmation. A changed profile UUID requires setup again. Multiple active connections remain unsupported for live diagnosis/repair. Saved settings are used by status, diagnose, repair and trial dns. Explicit --device and --policy options still work. During manual fault injection, run setup before breaking the network. Diagnose and verify the repair before running the fault script's cleanup.
 
-## Project guide • Linux lab edition • 0.1 alpha 7.2.3
+## Project guide • Linux lab edition • 0.1 alpha 7.4
 
 A laptop can show a connected interface while every hostname fails to resolve. NetBack checks whether a known TCP service still responds, compares the active DNS settings with an approved policy, then tries one local repair. For an active DHCP profile with carrier and a missing address or default route, it can request one reactivation instead.
 
@@ -220,7 +235,7 @@ Show one healthy live capture, reproduce DNS drift, preview the repair, then sho
 The CLI runs from source. The bundled package adds the netback command using Debian's system Python. Test it in a fresh disposable Debian guest with dependencies available. Run the installed command outside the extracted source directory. A full installation and upgrade lifecycle still needs guest validation.
 
     (cd dist && sha256sum -c SHA256SUMS)
-    sudo apt install ./dist/netback_0.1.0~alpha7.2.3_all.deb
+    sudo apt install ./dist/netback_0.1.0~alpha7.4_all.deb
     (cd /tmp && netback --help)
     sudo apt remove netback
     # Rebuild from source with dpkg-deb:

@@ -209,7 +209,18 @@ def collect(device, policy):
             return e
         default = selected_routes[0]
         if any(r.get("metric", 0) <= default.get("metric", 0) for r in defaults if r.get("dev") != device):
-            raise ValueError("A competing default route ties or outranks the selected interface.")
+            competing = min((r for r in defaults if r.get("dev") != device),
+                            key=lambda r: r.get("metric", 0))
+            from .routing import inspect_route
+            inspect_route(e,policy,default,competing,ip,nm)
+            if (defaults != ip("-4","route","show","default") or sorted(active_profiles()) != sorted(active)
+                    or parse_resolvers(nm("IP4.DNS","device","show",device)) != e.resolvers
+                    or not e.routing["stable"]):
+                e.routing = {}
+                raise ValueError("Routing or DNS changed during checks. Retry.")
+            raise ValueError(f"A competing default route on {competing['dev']} (metric "
+                             f"{competing.get('metric', 0)}) ties or outranks {device} "
+                             f"(metric {default.get('metric', 0)}).")
         route, = ip("-4", "route", "get", policy["endpoint"])
         source = route.get("prefsrc")
         if route.get("dev") != device or source not in usable:
@@ -263,8 +274,14 @@ def collect(device, policy):
             check_domains(policy["hostname"])
         if e.peers and peer_state(active, device) != e.peers:
             raise ValueError("A secondary interface changed during observation. Retry.")
+        # Recheck the actual kernel path after slow DNS probes, including policy routing.
+        final, = ip("-4", "route", "get", policy["endpoint"])
+        if any(final.get(k) != route.get(k) for k in ("dev", "gateway", "prefsrc", "table")):
+            raise ValueError("The selected endpoint route changed during verification.")
         e.supported = True
     except (ValueError, OSError, KeyError, IndexError, subprocess.TimeoutExpired) as exc:
+        if e.routing and not str(exc).startswith("A competing default route"):
+            e.routing = {}
         e.blocked = f"Observation incomplete: {exc}"
         e.notes.append(e.blocked)
     return e

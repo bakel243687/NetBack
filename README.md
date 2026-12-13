@@ -1,15 +1,27 @@
 # NetBack
 
-NetBack diagnoses IPv4 connectivity faults on Linux and offers checkpointed DNS and DHCP recovery for trusted NetworkManager profiles.
+NetBack diagnoses IPv4 connectivity problems on Linux and offers user-approved DNS and DHCP recovery for trusted NetworkManager profiles.
 
-**Current build · Alpha 7.2.3**  
-[Change history](CHANGELOG.md) · [Installer](archive/netback-alpha7.2.3.deb) · [VM tests](NetBack-QA/TEST-REGISTER.md) · [Architecture](archive/NetBack-Architecture.png) · [Live tracker](archive/NetBack-Hackathon-Tests.xlsx)
+**Alpha 7.4** · [Ubuntu installer](dist/netback_0.1.0~alpha7.4_all.deb) · [Change history](CHANGELOG.md) · [VM tests](NetBack-QA/TEST-REGISTER.md) · [Architecture](archive/NetBack-Architecture.png)
 
-The repository root contains the current source. Use `git tag --list` to locate previous versions. The [archive](archive/) preserves the original downloads, architecture files, guides, test scripts and tracker. Run `(cd archive && sha256sum -c SHA256SUMS)` to verify them.
+From the repository root, verify and install the package.
 
-## Verification status
+```bash
+(cd dist && sha256sum -c netback_0.1.0~alpha7.4_all.deb.sha256) && sudo apt install ./dist/netback_0.1.0~alpha7.4_all.deb
+```
 
-The Alpha 7.2.3 build passed 62 automated tests. Live dual-interface repair, metric-aware rollback and suppression await Ubuntu VM confirmation. The live tracker records earlier guest observations. Alpha 7.2.2 returned rollback_unverified on a gateway comparison and the first live learning attempt scored zero.
+## Alpha 7.4 | Hackathon candidate
+
+Use `netback baseline` on the intended healthy connection to store the current gateway and metric, profile, endpoint and peer identities in a separate per-user reference. Replacing it does not alter repair settings. A competing route remains blocked. When the saved route metric worsens and the endpoint moves to a better-ranked peer, the result is `route_priority_drift`. Missing or mismatched references and ties yield `route_conflict`. A device-bound TCP probe supplies separate evidence. The GUI shows local evidence instead of sending route conflicts to an AI service.
+
+Use `netback diagnose --json` for structured guidance. Run `netback recheck` only when you want NetworkManager to reassess connectivity. It may change route preference under its own policy. NetBack never pins metrics. Check the resulting route and diagnosis. DNS reachability on a displaced interface remains unknown.
+
+## Alpha 7.4 desktop
+
+Startup runs a read-only scan with AI off. This contacts the configured probes. No repair is applied. Overview lists adapters and their lowest-metric default route preference, which can differ from policy routing. Trust is tied to the saved device and profile. Open Settings to change trust, edit repair preferences, open captures or run a DNS trial. History shows up to 100 recent scores across profiles. Preview repair evaluates suppression for the current context. Activity shows session events. The theme resets at launch.
+
+For dns_drift, Smart Scan requests three statuses. NetBack compares them to measurements and writes the summary locally. Unavailable or contradictory responses fall back to measured results. Other diagnoses still use model prose. Model checks can incur charges.
+
 
 To run the automated suite from the repository root, use `/usr/bin/python3 -m unittest discover -s tests -v`. Build the package with `sh packaging/build-deb.sh`. Use a disposable Ubuntu VM for the interactive network tests in NetBack-QA.
 
@@ -22,19 +34,20 @@ Rollback compares the gateway and selected path. A metric change of exactly 2000
 
 ## Desktop quick start
 
-Install the downloaded package on an Ubuntu desktop with `sudo apt install ~/Downloads/netback-alpha7.2.3.deb`. Open **NetBack** from Applications or run `netback gui` as your usual user. The CLI works on a headless guest.
+Open **NetBack** from Applications or run `netback gui` as your usual user. The CLI works on a headless guest.
 
 Choose **Scan network** immediately, even with multiple adapters. It lists the active configuration and tests the system-selected IPv4 path to 1.1.1.1:443 and system resolution of a.root-servers.net. An isolated lab can fail these public checks by design. Choose **Check trusted profile** for your configured lab endpoint. In a terminal use `netback scan`.
 
-**Smart Scan** starts off. In the GUI choose **Local · Ollama** or **Online · OpenAI**, review the model name, and click **Scan network**. Choose **Off** to return to measured results alone. The GUI remembers each model choice for the current window.
+**Smart Scan** starts off. In the GUI choose **Local · Ollama**, **Online · Gemini** or **Online · OpenAI**, review the model name, and click **Scan network**. Choose **Off** to return to measured results alone. The GUI remembers each model choice for the current window.
 
 | Mode | CLI | Requirements |
 |---|---|---|
 | Off | `netback scan` | No AI service |
 | Local | `netback scan --smart local` | Ollama running on this machine. Download the default local model once with `ollama pull qwen2.5:0.5b`. |
+| Gemini | `netback scan --smart gemini` | Enter a Google Gemini API key at the hidden prompt or use `GEMINI_API_KEY`. Default model is `gemini-3.1-flash-lite`. |
 | Online | `netback scan --smart online` | Internet access and an OpenAI API key with model access. The default is `gpt-4o-mini`. |
 
-Both interfaces allow changing the model. For example, use `netback scan --smart online --model gpt-4o-mini`. Choose a locally installed model for Ollama or a Chat Completions model for OpenAI. Enter the API key in the masked GUI field or CLI prompt. For unattended CLI use, set `OPENAI_API_KEY` in the process environment. NetBack never saves the key to disk. Your API account may incur charges. The online explanation sends adapter and route counts, TCP and name-lookup outcomes, and recent GUI event types. Interface names, IP addresses, raw logs and repair history stay out of the request. Service failures leave the measured scan available.
+Both interfaces allow changing the model. For example, use `netback scan --smart online --model gpt-4o-mini`. Choose a locally installed model for Ollama or a Chat Completions model for OpenAI. Enter the API key in the masked GUI field or CLI prompt. For unattended OpenAI CLI use, set `OPENAI_API_KEY` in the process environment. NetBack never saves the key to disk. Your API account may incur charges. The online explanation sends adapter and route counts, TCP and name-lookup outcomes, trusted profile diagnosis and probe statuses when configured, and recent GUI event types. Interface names, IP addresses, raw logs and repair history stay out of the request. Service failures leave the measured scan available.
 
 Open **Trust a connection** while the selected wired connection is healthy. Review the trusted DNS servers and connectivity check. Once saved, the GUI and CLI reuse these settings. With two active adapters, inspect their addresses and routes in the interface list. DNS repair can keep a secondary Ethernet connection active when the selected path is unambiguous. DHCP reactivation requires a single connection.
 
@@ -82,7 +95,7 @@ Python 3.11+ suffices for fixtures. Live mode additionally requires Debian Netwo
 
 dist/ contains an experimental Debian package and its checksum. packaging/build-deb.sh rebuilds it. There are no installation scripts that change the network. Automated tests exercise diagnosis, D-Bus message encoding, transactional behavior and history. The VM acceptance scenarios and package installation/upgrade/removal on an actual guest remain unverified. VERIFY.txt records checks run for this bundle.
 
-## Alpha 7.2.3 verification
+## Alpha 7.4 verification
 
 After one rollback request, NetBack checks activation and compares the applied settings and baseline observations up to 12 times. It stops retrying after 15 seconds, allowing any running probe to finish. Unconfirmed restoration reports the checkpoint and mismatch or observation error. The checkpoint lifetime is 90 seconds from creation.
 

@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 from netback.history import History
 from netback.repair import repair
 from netback.rules import Evidence
-from netback.scan import MODEL, ONLINE_MODEL, scan_result
+from netback.scan import MODEL, ONLINE_MODEL, GEMINI_MODEL, scan_result
 
 
 def require(condition, message):
@@ -81,21 +81,23 @@ def run(mode, model, key, root):
     print(json.dumps(dict(mode=mode, simulated_network=True, outcomes=outcomes, scores=scores,
                           writes=adapter.apply.call_count, changed_revision=preview,
                           explanation=report), indent=2))
-    if mode in ("local", "online") and "Explanation unavailable" in report:
+    if mode in ("local", "online", "gemini") and "Explanation unavailable" in report:
         raise SystemExit("INCOMPLETE: model unavailable. Suppression checks passed.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=["offline", "off", "local", "online"], default="offline",
+    parser.add_argument("--mode", choices=["offline", "off", "local", "online", "gemini"], default="offline",
                         help="offline runs off and both simulated providers. Online sends synthetic facts and may incur charges.")
     parser.add_argument("--model")
     args = parser.parse_args()
     key = None
     if args.mode == "online" and not os.getenv("OPENAI_API_KEY"):
         key = getpass("OpenAI API key (hidden): ")
+    if args.mode == "gemini" and not os.getenv("GEMINI_API_KEY"):
+        key = getpass("Google Gemini API key (hidden): ")
     modes = ["off", "mock-local", "mock-online"] if args.mode == "offline" else [args.mode]
     with TemporaryDirectory() as directory:
         for mode in modes:
-            model = args.model or (ONLINE_MODEL if mode == "online" else MODEL)
+            model = args.model or ({"online": ONLINE_MODEL, "gemini": GEMINI_MODEL}.get(mode, MODEL))
             run(mode, model, key, Path(directory) / mode)

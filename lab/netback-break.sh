@@ -60,7 +60,10 @@ if saved["resolvers"] != current:
 PYCHECK
 fi
 if (( dual )); then
-  /usr/bin/python3 -I - "$dev" "$other" <<'PYDUAL'
+  /usr/bin/python3 -I - "$dev" "$other" "$out" <<'PYDUAL'
+import ipaddress
+from pathlib import Path
+from netback.nm import NetworkManager
 from netback.collector import collect, load_policy
 from netback.rules import classify
 from netback.setup import settings_path
@@ -69,7 +72,24 @@ e = collect(sys.argv[1], load_policy(settings_path()))
 status, reason = classify(e)
 if status != "healthy" or sys.argv[2] not in e.peers:
     sys.exit(f"Dual-link baseline refused: {status}. {reason}")
+# Keep the original applied DNS overrides separate from DHCP-provided values.
+settings, version = NetworkManager(sys.argv[1]).snapshot()
+if not version or settings["connection"]["uuid"].unpack() != e.profile:
+    sys.exit("Profile changed while recording the baseline.")
+ipv4 = settings["ipv4"]
+if "dns-data" in ipv4:
+    servers = ipv4["dns-data"].unpack()
+elif "dns" in ipv4:
+    servers = [str(ipaddress.IPv4Address(value.to_bytes(4, sys.byteorder))) for value in ipv4["dns"].unpack()]
+else:
+    servers = []
+ignore = "ignore-auto-dns" in ipv4 and ipv4["ignore-auto-dns"].unpack()
+folder = Path(sys.argv[3])
+(folder / "original-dns").write_text(",".join(servers))
+(folder / "ignore-auto").write_text("yes" if ignore else "no")
 PYDUAL
+  original_dns=$(cat "$out/original-dns")
+  ignore_auto=$(cat "$out/ignore-auto")
   nmcli -g GENERAL.CON-UUID,IP4.ADDRESS,IP4.DNS device show "$other" > "$out/peer-before.txt"
   ip -4 route show dev "$other" >> "$out/peer-before.txt"
 fi
@@ -89,6 +109,10 @@ fi
 changed=0; detached=0; service=0
 cleanup() {
   rc=$?; trap - EXIT INT TERM HUP; set +e
+  if (( changed && dual )); then
+    bash "$out/restore.sh" || rc=1
+    exit "$rc"
+  fi
   if (( changed )); then sudo nmcli -w 30 con up uuid "$original" ifname "$dev" || rc=1; fi
   if (( service )); then sudo systemctl stop "$unit.service" || rc=1; fi
   if (( detached )); then sudo nmcli -w 30 con up uuid "$second" ifname "$other" || rc=1; fi
@@ -102,8 +126,15 @@ trap 'exit 130' INT TERM HUP
   echo '#!/usr/bin/env bash'
   echo 'set -u'
   echo 'rc=0'
-  printf 'sudo nmcli -w 30 con up uuid %q ifname %q || rc=1\n' "$original" "$dev"
-  if (( ! dual )); then
+  if (( dual )); then
+    printf 'if [[ $(nmcli -g GENERAL.CON-UUID device show %q) == %q ]]; then\n' "$dev" "$original"
+    printf '  sudo nmcli -w 30 device modify %q ipv4.dns %q ipv4.ignore-auto-dns %q || rc=1\n' "$dev" "$original_dns" "$ignore_auto"
+    echo 'else'
+    echo '  echo "Profile changed. Skipping DNS restore." >&2'
+    echo '  rc=1'
+    echo 'fi'
+  else
+    printf 'sudo nmcli -w 30 con up uuid %q ifname %q || rc=1\n' "$original" "$dev"
     printf 'sudo nmcli -w 30 con up uuid %q ifname %q || rc=1\n' "$second" "$other"
   fi
   if [[ $test_case == dns ]]; then

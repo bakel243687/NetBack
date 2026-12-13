@@ -8,7 +8,8 @@ from tempfile import TemporaryDirectory
 from netback.collector import collect, load_policy, output
 from netback.history import History
 from netback.nm import NetworkManager
-from netback.repair import repair
+from netback.repair import repair, same_route
+from dataclasses import asdict
 from netback.rules import classify
 from netback.setup import settings_path
 
@@ -16,6 +17,51 @@ from netback.setup import settings_path
 def require(condition, message):
     if not condition:
         raise SystemExit("INCOMPLETE: " + message)
+
+
+class TracedHistory(History):
+    def suppressed(self, key):
+        decision = super().suppressed(key)
+        print(json.dumps(dict(context_checked=key[:16], suppression=decision)), flush=True)
+        return decision
+
+
+def inspect_preview(device, policy, history):
+    samples = []
+    def observe(dev, p):
+        evidence = collect(dev, p)
+        key = history.key(p, "restore_dns", evidence)
+        rows = history.db.execute("SELECT context, score, time FROM events ORDER BY rowid DESC LIMIT 5")
+        samples.append(dict(diagnosis=classify(evidence)[0], dns=evidence.dns,
+            approved=evidence.approved_dns, host=evidence.host_dns, drift=evidence.drift,
+            blocked=evidence.blocked, tcp=evidence.tcp, context=key[:16],
+            records=[dict(context=r["context"][:16], same_context=r["context"]==key,
+                          score=r["score"], time=r["time"]) for r in rows]))
+        return evidence
+    preview = repair(device, policy, False, history=history, observe=observe)
+    print(json.dumps(dict(preview=preview, observations=samples)), flush=True)
+    require(preview["outcome"] == "suppressed",
+            "Expected suppressed preview. Got " + preview["outcome"] + " / " + preview["reason"])
+
+
+def traced_run(device, policy, history, adapter, number):
+    samples = []
+    def observe(dev, p):
+        current = collect(dev, p)
+        samples.append(current)
+        return current
+    result = repair(device, policy, True, history=history, adapter=adapter, observe=observe)
+    if len(samples) >= 2:
+        before, current = samples[:2]
+        a, b = asdict(before), asdict(current)
+        delta = {k: [a[k], b[k]] for k in a if a[k] != b[k] and k != "notes"}
+        print(json.dumps(dict(preflight=number, diagnoses=[classify(before), classify(current)],
+            same_route=same_route(before,current), same_profile=before.profile==current.profile,
+            same_peers=before.peers==current.peers, same_dns=before.resolvers==current.resolvers,
+            changes=delta)), flush=True)
+    elif samples:
+        print(json.dumps(dict(initial=number, diagnosis=classify(samples[0]))),flush=True)
+    return result
 
 
 def main():
@@ -58,16 +104,15 @@ def main():
     with TemporaryDirectory() as root:
         for number in (1, 2, 3):
             check_fault()
-            history = History(Path(root) / "test")
+            history = TracedHistory(Path(root) / "test")
             with closing(history.db), history.lock(device):
                 if number == 3:
-                    preview = repair(device, policy, False, history=history)
-                    require(preview["outcome"] == "suppressed", "Preview did not suppress. Stopping here.")
+                    inspect_preview(device, policy, history)
                 def adapter(name):
                     if number == 3:
                         raise RuntimeError("Unexpected adapter request on attempt three")
                     return Challenge(name)
-                result = repair(device, policy, True, history=history, adapter=adapter)
+                result = traced_run(device, policy, history, adapter, number)
                 scores = [row["score"] for row in history.rows(5)]
             print(json.dumps(dict(attempt=number, result=result, scores=scores, counts=counts)), flush=True)
             total = min(number, 2)

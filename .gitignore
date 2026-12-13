@@ -5,3 +5,8 @@ __pycache__/
 .env.*
 *.sqlite3*
 netback-test-*/
+
+# Keep old distributions out of future commits
+*.zip
+*.deb
+*.deb.sha256

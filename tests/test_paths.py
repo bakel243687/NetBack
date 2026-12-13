@@ -168,3 +168,83 @@ class PathTests(unittest.TestCase):
                 self.assertEqual(history.rows(1)[0]["score"], 0)
             finally:
                 history.db.close()
+
+    def test_checkpoint_11_route_inversion_never_passes(self):
+        self.primary["metric"] = 102
+        bad = self.observation()
+        self.primary["metric"] = 20102
+        inverted = self.observation()
+        self.assertIn("enp0s8", inverted.blocked)
+        self.nm.restore_dns.return_value = True
+        self.nm.apply.side_effect = RuntimeError("QA forced")
+        result = self.run_repair([bad, bad] + [inverted] * 24)
+        self.assertEqual(result["outcome"], "rollback_unverified")
+        self.assertIn("20102", result["reason"])
+        self.assertIn("20101", result["reason"])
+        self.nm.commit.assert_not_called()
+
+    def test_in_place_undo_verifies_before_releasing_checkpoint(self):
+        self.primary["metric"] = 102
+        bad = self.observation()
+        self.nm.restore_dns.return_value = True
+        self.nm.apply.side_effect = RuntimeError("QA forced")
+        result = self.run_repair([bad, bad, bad])
+        self.assertEqual(result["outcome"], "rolled_back")
+        self.assertIn("in place", result["reason"])
+        self.nm.rollback.assert_not_called()
+        self.nm.commit.assert_called_once()
+
+    def test_failed_in_place_undo_uses_checkpoint(self):
+        bad = self.observation()
+        self.nm.restore_dns.side_effect = RuntimeError("reapply refused")
+        self.nm.apply.side_effect = RuntimeError("QA forced")
+        result = self.run_repair([bad, bad, bad])
+        self.assertEqual(result["outcome"], "rolled_back")
+        self.nm.rollback.assert_called_once()
+        self.nm.commit.assert_not_called()
+
+    def test_healthy_reference_and_inversion(self):
+        from netback.routing import remember
+        from netback.rules import guidance
+        from pathlib import Path
+        self.dns="1.1.1.1"
+        self.primary["metric"]=102
+        with TemporaryDirectory() as tmp, patch("netback.routing.baseline_path",return_value=Path(tmp)/"ref"), patch("netback.collector.load_policy",return_value=self.policy):
+            remember()
+            self.primary["metric"]=20102
+            self.selected=self.secondary
+            observed=self.observation()
+            self.assertEqual(classify(observed)[0],"route_priority_drift")
+            self.assertIn("+20000",guidance(observed)["likely_cause"])
+            self.assertFalse(observed.drift)
+            self.assertEqual(self.run_repair([observed])["outcome"],"no_safe_action")
+            self.adapter.assert_not_called()
+            with self.assertRaises(ValueError):
+                remember()
+            self.policy["port"]=8443
+            self.assertEqual(classify(self.observation())[0],"route_conflict")
+
+    def test_tied_route_does_not_claim_failover(self):
+        self.secondary["metric"]=100
+        self.selected=self.secondary
+        self.assertEqual(classify(self.observation())[0],"route_conflict")
+
+    def test_device_bind_denied(self):
+        from netback.routing import bound_tcp
+        with patch("netback.routing.socket.socket",side_effect=PermissionError):
+            self.assertEqual(bound_tcp("enp0s3","10.0.2.15",self.policy),"unverified")
+
+    def test_bound_probe_never_uses_unbound_fallback(self):
+        from netback.routing import bound_tcp
+        with patch("netback.routing.socket.socket") as sock:
+            s=sock.return_value.__enter__.return_value
+            self.assertEqual(bound_tcp("enp0s3","10.0.2.15",self.policy),"reachable")
+            self.assertEqual(s.setsockopt.call_args.args[-1],b"enp0s3\0")
+            s.bind.assert_called_once_with(("10.0.2.15",0))
+            s.connect.assert_called_once_with(("1.1.1.1",443))
+
+    def test_route_evidence_is_local(self):
+        from netback.scan import scan_result
+        with patch("netback.scan.scan",return_value=("Conflict","Trusted profile eth0",{"trusted_profile":{"diagnosis":"route_conflict"}})),patch("netback.scan.explain_online") as api:
+            self.assertIn("AI skipped",scan_result("gemini")[1])
+            api.assert_not_called()

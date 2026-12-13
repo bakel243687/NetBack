@@ -1,3 +1,28 @@
+Alpha 7.4 • 82 tests passed against extracted package. Offline learning checks passed. GUI, connectivity reassessment and route evidence require VM verification.
+
+Alpha 7.3.1 • 77 tests passed against extracted package. Contrast and mocked switch checks included. Desktop rendering awaits Ubuntu.
+
+Alpha 7.3 • 75 packaged tests and offline learning checks passed. GUI display and live inference pending.
+
+Alpha 7.2.6 • 72 tests passed against extracted installer. Live Smart Scan comparison pending.
+
+Alpha 7.2.5 • 70 automated tests passed against the extracted Debian package. Offline learning checks passed. Gemini transport and prompt tested with mocks. Live model and desktop verification pending.
+
+Alpha 7.2.4 • 67 tests passed with modules from the unpacked installer. Five CLI fixtures matched, and off plus two mocked provider scenarios suppressed a third attempt. The dual runner executed cleanup in three simulated cases and correctly reported failure for a route inversion and a harness error. Live VM verification remains pending.
+
 Alpha 7.2.3
 The Debian package was extracted and tested in a clean test directory. 62 automated tests passed. Five CLI fixtures matched. The offline learning test produced two simulated writes and a suppressed third attempt in each mode. Both shell scripts passed Bash syntax checks. With stubbed commands the runner invoked cleanup on three successful paths and a forced nonzero harness exit. These checks do not establish actual Ubuntu VM results. Live dual-link DNS repair, rollback, secondary connectivity, suppression and provider inference still require guest verification.
-Installer SHA256 8f36c388ad1dc0a7671e12b130eb11b2aaeaa92dc2401a812b27c8e5f8c76d07
+
+Alpha 7.2.2
+50 automated tests passed against the modules extracted from the Debian package. Five CLI fixture diagnoses matched. The DNS port conflict check identified a simulated listener and owner before disconnection. Offline learning checks used actual SQLite history with simulated network activity and off, mocked local and mocked online explanations. Both modeled retries were suppressed after two scored failures. The live-learning harness was exercised with mocked I/O only. Ubuntu guest confirmation, real provider inference and real service expiry remain pending. Local Ollama connection was refused.
+
+Alpha 7: 36 automated tests passed. Packaged GUI and CLI dispatched off, local and online selections in a smoke test with simulated responses. No paid API request was made.
+
+Alpha 6: 33 automated tests passed. Packaged GUI on a virtual X display launched with empty configuration and successfully invoked the scan using simulated observations. Model response and offline handling used test doubles. Live model inference and Ubuntu VM acceptance remain pending.
+
+Alpha 5.1 update: 30 automated tests passed. Setup tests also passed against the extracted Debian package, including enrollment with the three DNS servers from the Ubuntu report. Live validation on that guest remains pending.
+
+Alpha 5 verification
+29 automated tests passed. GUI smoke checks used a virtual display and simulated inventory and actions, covering setup, diagnosis, history and adapter removal.
+Debian package built and extracted. Packaged CLI help and DNS drift fixture replay checked. Desktop entry and package version checked.
+Live repair, rollback, desktop authorization and package installation on the user's Ubuntu VM still require guest acceptance tests.

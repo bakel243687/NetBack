@@ -14,6 +14,7 @@ class NetworkManager:
         self.variant = GLib.Variant
         self.bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
         self.device = device
+        self.dns_version = None
         self.path = self.call(ROOT, NM, "GetDeviceByIpIface", "(s)", (device,)).unpack()[0]
 
     def call(self, path, interface, method, signature, args):
@@ -67,6 +68,38 @@ class NetworkManager:
             ip4["dns"] = self.variant("au", values)
         ip4["ignore-auto-dns"] = self.variant("b", True)
         self.call(self.path, DEVICE, "Reapply", "(a{sa{sv}}tu)", (settings, version, 0))
+        # Record the actual version before a QA adapter can raise or exit.
+        applied, serial = self.snapshot()
+        if serial and serial != version and applied["connection"]["uuid"] == settings["connection"]["uuid"]:
+            self.dns_version = serial
+
+    def restore_dns(self, original, servers):
+        """Undo our own DNS change on the active link without cycling the profile."""
+        if not self.dns_version or not self.activated():
+            return False
+        current, version = self.snapshot()
+        if version != self.dns_version:
+            return False
+        ipv4 = current["ipv4"]
+        if "dns-data" in ipv4:
+            active = ipv4["dns-data"].unpack()
+        else:
+            active = [str(ipaddress.IPv4Address(n.to_bytes(4, sys.byteorder)))
+                      for n in ipv4["dns"].unpack()]
+        if active != servers or not ipv4["ignore-auto-dns"].unpack():
+            return False
+        # Reject changes to routes, profile identity or any other unrelated field.
+        restored = dict(current)
+        restored["ipv4"] = dict(ipv4)
+        for field in ("dns", "dns-data", "ignore-auto-dns"):
+            restored["ipv4"].pop(field, None)
+            if field in original["ipv4"]:
+                restored["ipv4"][field] = original["ipv4"][field]
+        if restored != original:
+            return False
+        self.call(self.path, DEVICE, "Reapply", "(a{sa{sv}}tu)", (restored, version, 0))
+        self.dns_version = None
+        return True
 
     def reactivate(self, profile):
         settings = self.call(ROOT + "/Settings", NM + ".Settings", "GetConnectionByUuid",

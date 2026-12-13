@@ -25,6 +25,8 @@ def same_route(before, current):
 
 
 def restoration_mismatches(original, restored, before, current):
+    if current.blocked:
+        return [f"{current.blocked} Routes {before.default_gateways} -> {current.default_gateways}"]
     differences = []
     for group in sorted(original.keys() | restored.keys()):
         if group not in original or group not in restored:
@@ -114,6 +116,7 @@ def repair(device, policy, apply=False, *, adapter=NetworkManager, observe=colle
                 response["history_error"] = str(exc)
         return response
     checkpoint = None
+    attempted_dns = False
     try:
         nm = adapter(device)
         original, version = nm.snapshot()
@@ -147,12 +150,15 @@ def repair(device, policy, apply=False, *, adapter=NetworkManager, observe=colle
                 if clock() - guarded_at >= 55:
                     break
         else:
+            attempted_dns = True
             nm.apply(original, version, policy["resolvers"])
         for _ in range(2):
             pause(1)
             e = observe(device, policy)
             if e.peers != before.peers:
                 raise RuntimeError("Secondary interface state changed during verification.")
+            if e.blocked:
+                raise RuntimeError(e.blocked)
             if action != "reactivate_dhcp" and e.supported and not same_route(before, e):
                 raise RuntimeError(f"Selected path changed: {before.default_gateways} -> {e.default_gateways}.")
             if (classify(e)[0] != "healthy" or e.profile != before.profile or
@@ -162,11 +168,29 @@ def repair(device, policy, apply=False, *, adapter=NetworkManager, observe=colle
                 raise RuntimeError("Required post-repair checks did not pass.")
         if clock() - guarded_at > 80:
             raise RuntimeError("Verification exceeded the commit deadline.")
+        attempted_dns = False
         nm.commit(checkpoint)
         return finish("repaired", "Both verification rounds passed on the approved profile.", 1)
     except Exception as exc:
         if checkpoint is None:
             return result("no_safe_action", f"Preflight or checkpoint failed: {exc}")
+        # Full checkpoint rollback may reactivate the device and reorder defaults.
+        # Keep the daemon timeout armed until the DNS-only undo is verified.
+        fallback = ""
+        if attempted_dns and clock() - guarded_at < 55:
+            try:
+                if nm.restore_dns(original, policy["resolvers"]) is True:
+                    detail, gateways = verify_restoration(nm, original, before, policy, observe, pause, clock)
+                    if not detail and clock() - guarded_at < 80:
+                        nm.commit(checkpoint)
+                        return finish("rolled_back", f"{exc} DNS restored in place on {device}. "
+                                      f"Verified routes: {before.default_gateways} -> {gateways}.",
+                                      -1 if failure_confirmed else 0)
+                    fallback = detail or "Verification deadline reached."
+            except Exception as error:
+                fallback = str(error)
+        if fallback:
+            exc = f"{exc} In-place recovery incomplete: {fallback}."
         try:
             if not nm.rollback(checkpoint):
                 return finish("rollback_unverified", f"{exc} NetworkManager did not confirm rollback "

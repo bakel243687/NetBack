@@ -1,14 +1,17 @@
-usage: __main__.py [-h]
-                   {scan,gui,settings,setup,interfaces,status,diagnose,repair,trial,history} ...
+usage: netback [-h]
+               {scan,gui,settings,setup,baseline,recheck,interfaces,status,diagnose,repair,trial,history} ...
 
 NetBack · local IPv4 network recovery
 
 positional arguments:
-  {scan,gui,settings,setup,interfaces,status,diagnose,repair,trial,history}
+  {scan,gui,settings,setup,baseline,recheck,interfaces,status,diagnose,repair,trial,history}
     scan                check system IPv4 connectivity and DNS without setup
     gui                 open the desktop app
     settings            edit or restore default DNS and DHCP repair choices
     setup               remember a trusted wired connection
+    baseline            save a verified healthy endpoint route for comparison
+    recheck             ask NetworkManager to reassess connectivity, then
+                        diagnose
     interfaces          list interfaces, addresses, and default routes
 
 options:

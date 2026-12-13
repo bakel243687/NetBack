@@ -1,6 +1,22 @@
-# NetBack 7.2.3 · Ubuntu VM acceptance
+# NetBack 7.4 · Ubuntu VM acceptance
+## Alpha 7.4 | Hackathon candidate
 
-Start with both saved profiles active and the previous injection cleaned up. Use the console of a disposable Ubuntu guest with systemd-resolved and dnsmasq-base. Verify `dpkg-query -W netback` shows `0.1.0~alpha7.2.3`. Use the QA directory as the normal user. The Internet test profile must trust the currently working DNS on enp0s3.
+Use `netback baseline` on the intended healthy connection to store the current gateway and metric, profile, endpoint and peer identities in a separate per-user reference. Replacing it does not alter repair settings. A competing route remains blocked. When the saved route metric worsens and the endpoint moves to a better-ranked peer, the result is `route_priority_drift`. Missing or mismatched references and ties yield `route_conflict`. A device-bound TCP probe supplies separate evidence. The GUI shows local evidence instead of sending route conflicts to an AI service.
+
+Use `netback diagnose --json` for structured guidance. Run `netback recheck` only when you want NetworkManager to reassess connectivity. It may change route preference under its own policy. NetBack never pins metrics. Check the resulting route and diagnosis. DNS reachability on a displaced interface remains unknown.
+
+## Alpha 7.4 desktop
+
+Startup runs a read-only scan with AI off. This contacts the configured probes. No repair is applied. Overview lists adapters and their lowest-metric default route preference, which can differ from policy routing. Trust is tied to the saved device and profile. Open Settings to change trust, edit repair preferences, open captures or run a DNS trial. History shows up to 100 recent scores across profiles. Preview repair evaluates suppression for the current context. Activity shows session events. The theme resets at launch.
+
+For dns_drift, Smart Scan requests three statuses. NetBack compares them to measurements and writes the summary locally. Unavailable or contradictory responses fall back to measured results. Other diagnoses still use model prose. Model checks can incur charges.
+
+
+Start with both saved profiles active and the previous injection cleaned up. Use the console of a disposable Ubuntu guest with systemd-resolved and dnsmasq-base. Verify `dpkg-query -W netback` shows `0.1.0~alpha7.4`. Use the QA directory as the normal user. The Internet test profile must trust the currently working DNS on enp0s3.
+
+## Priority checks on 7.4
+
+Checkpoint 11 on 7.2.3 changed the route to 1.1.1.1 from enp0s3 to enp0s8. Test the in-place rollback first. Look for DNS restored in place, rolled_back, the original gateway and source on enp0s3, matching peer state, and healthy after cleanup. The runner records path samples during the harness and cleanup plus a final route comparison. Capture path-changes.txt if present. If the original link no longer wins, stop and inspect the actual routing table. A checkpoint fallback may reactivate the device.
 
 ## Live queue
 
@@ -38,7 +54,7 @@ Forced rollback restored 127.0.0.77, blank saved DNS, failed lookup and dns_drif
 | DHCP default-route recovery on Ubuntu 24.04 VM | Live pass. The default route was absent before repair. likely_dhcp → reactivate_dhcp → repaired. Before cleanup the route returned via 10.0.2.2, source 10.0.2.15, metric 100; final diagnosis healthy. History epoch 1796971760, elapsed 12,389 ms, same profile as the DNS run. New lease acquisition and persistent DHCP outage remain unverified. |
 | DNS repair history | Live pass. Profile 1eef7e45-3b9d-3043-bee3-fc5925c90273, epoch 1796971084, 12,434 ms. This is one successful transaction. Earlier preflight refusals were observed. No success-rate estimate. |
 | Dual-interface refusal | Live observed on enp0s3 with enp0s8 active. Diagnosis returned unsupported and repair returned no_safe_action. |
-| Automated tests | 42 passed against Python modules extracted from the Debian package. Current evidence files refer to 7.2.3. No guest network changes in that suite. |
+| Automated tests | 42 passed against Python modules extracted from the Debian package. Current evidence files refer to 7.4. No guest network changes in that suite. |
 | CLI replay | Five saved fixture results under evidence/. Healthy, link down, probable DHCP issue, DNS drift and inconclusive reachability matched expectations. |
 
 ## Changes to track
@@ -62,3 +78,6 @@ Use the VirtualBox console and guest snapshot. Start each case with the previous
 4. **Process loss.** Fresh DNS injection. From a second VM terminal log active DNS once per second for 120 seconds, starting before the harness: `for i in $(seq 1 120); do date -Is; nmcli -g IP4.DNS dev show enp0s3; sleep 1; done | tee ~/netback-crash-observer.txt`. In the first terminal run /usr/bin/python3 rollback-check.py crash. The process deliberately terminates itself. Keep NetworkManager running. Require observed faulty → recovery → faulty DNS without cleanup or manual reconnection, and confirm original profile and failing lookup. Cleanup after observation.
 5. **Controlled gateway cases.** Use the isolated gateway/client topology in NetBack-Project-Guide.md. Test DHCP lease acquisition and unavailable DHCP separately; verify a single reactivation or justified refusal if the profile has disappeared. For a real verification failure, make the controlled TCP or DNS service unavailable after apply and during verification, then restore service to compare the baseline. Record rollback_unverified honestly if restoration cannot be established. A nonexistent canary at preflight tests refusal only. For DNS trial, use two working resolvers that answer the same canary; run trial dns preview/apply with a healthy, differing active configuration. For learning, require two scored live failures in the same context, then prove suppression without an additional write. The forced-exception harness does not populate this history.
 6. **UI and distribution.** Verify CLI and GUI observe the same saved options and repair history. Toggle cable, reconnect, and remove a disposable adapter separately. Check feed events, capture replay and settings cancel/reset. Exercise AI off, installed local model, online with your own key, and unavailable provider. Record measured results separately from model text. On a separate guest/snapshot check fresh package installation, upgrade, launch and removal; test history clearing only in a disposable user account.
+
+## Google Gemini
+On a healthy connection, run `netback scan --smart gemini`. Enter the Google key only at the hidden Gemini prompt. Check the answer against measured TCP and host DNS. For an optional separate comparison run `/usr/bin/python3 learning-check.py --mode gemini`. This uses real model inference with simulated network actions. Each request may incur charges. Never include credentials in evidence.

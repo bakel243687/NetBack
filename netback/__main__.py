@@ -21,12 +21,14 @@ def main():
     cli = argparse.ArgumentParser(description="NetBack · local IPv4 network recovery")
     commands = cli.add_subparsers(dest="command", required=True)
     scan = commands.add_parser("scan", help="check system IPv4 connectivity and DNS without setup")
-    scan.add_argument("--smart", nargs="?", const="local", choices=["off", "local", "online"], default="off",
-                      help="explain locally with Ollama or send aggregate findings to the OpenAI API")
-    scan.add_argument("--model", help="override the Ollama or OpenAI model for this scan")
+    scan.add_argument("--smart", nargs="?", const="local", choices=["off", "local", "online", "gemini"], default="off",
+                      help="explain locally with Ollama or send aggregate findings to OpenAI (online) or Google (gemini)")
+    scan.add_argument("--model", help="override the Ollama, Gemini or OpenAI model for this scan")
     commands.add_parser("gui", help="open the desktop app")
     commands.add_parser("settings", help="edit or restore default DNS and DHCP repair choices")
     commands.add_parser("setup", help="remember a trusted wired connection")
+    commands.add_parser("baseline",help="save a verified healthy endpoint route for comparison")
+    commands.add_parser("recheck",help="ask NetworkManager to reassess connectivity, then diagnose")
     listing = commands.add_parser("interfaces", help="list interfaces, addresses, and default routes")
     listing.add_argument("--json", action="store_true")
     for command in ("status", "diagnose", "repair", "trial"):
@@ -56,13 +58,26 @@ def main():
         return
     args = cli.parse_args()
     try:
+        if args.command == "baseline":
+            from .routing import remember
+            print(remember())
+            return
+        if args.command == "recheck":
+            from .collector import output
+            try:
+                print("NetworkManager connectivity:",output("nmcli","networking","connectivity","check"))
+            except (OSError,ValueError,subprocess.TimeoutExpired):
+                print("Recheck unavailable or timed out. Reading current state.")
+            args = cli.parse_args(["diagnose"])
         if args.command == "scan":
             from .scan import scan_result
             if args.model and args.smart == "off":
-                cli.error("--model requires --smart local or --smart online")
+                cli.error("--model requires --smart local, --smart gemini or --smart online")
             key = None
             if args.smart == "online" and not os.getenv("OPENAI_API_KEY") and sys.stdin.isatty():
                 key = getpass.getpass("OpenAI API key (hidden, session only): ")
+            if args.smart == "gemini" and not os.getenv("GEMINI_API_KEY") and sys.stdin.isatty():
+                key = getpass.getpass("Google Gemini API key (hidden, session only): ")
             print(*scan_result(args.smart, model=args.model, api_key=key), sep="\n")
             return
         if args.command == "gui":
@@ -136,14 +151,19 @@ def main():
     result = {"source": "fixture" if args.fixture else "live", "evidence": asdict(e)}
     if args.command == "diagnose":
         result["diagnosis"], result["reason"] = classify(e)
+        from .rules import guidance
+        result["guidance"] = guidance(e)
     if args.json:
         print(json.dumps(result, indent=2))
     else:
         print(f"{e.device} ({result['source']})")
         if args.command == "diagnose":
             print(result["diagnosis"], "—", result["reason"])
-            if not args.fixture and result["diagnosis"] in ("likely_dhcp", "dns_drift"):
-                print("Preview a repair with netback repair (use the same device and policy if supplied).")
+            if e.routing:
+                print(*result["guidance"]["evidence"],sep="\n")
+            if result["diagnosis"] != "healthy":
+                for field in ("likely_cause","recommended_action","recovery"):
+                    print(result["guidance"][field])
         if args.command == "status":
             for key, value in asdict(e).items():
                 if key not in ("device", "notes"):
