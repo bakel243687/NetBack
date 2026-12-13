@@ -1,13 +1,21 @@
 """Read-only host assessment, independent of trusted repair profiles."""
 import json
+import os
 import socket
 import subprocess
-from http.client import HTTPConnection, HTTPException
+from http.client import HTTPConnection, HTTPException, HTTPSConnection
 
 from .collector import lookup
 from .setup import interfaces
 
 MODEL = "qwen2.5:0.5b"
+
+
+ONLINE_MODEL = "gpt-4o-mini"
+INSTRUCTION = ("Explain the supplied IPv4 network measurements to a beginner in three short sentences. "
+                      "Identify what passed, what failed or is unknown, and one manual check if needed. "
+                      "Multiple routes alone are normal. Do not infer a past event or cause without evidence. "
+                      "Do not give commands or claim to have changed settings.")
 
 
 def scan():
@@ -57,16 +65,13 @@ def scan():
     return title, "\n".join(lines), facts
 
 
-def explain(facts):
+def explain(facts, model=MODEL):
     """Only aggregate measurements are passed to the fixed loopback endpoint."""
     client = HTTPConnection("127.0.0.1", 11434, timeout=45)
     try:
         body = json.dumps({
-            "model": MODEL, "stream": False, "options": {"num_predict": 150, "temperature": 0},
-            "system": "Explain the supplied IPv4 network measurements to a beginner in three short sentences. "
-                      "Identify what passed, what failed or is unknown, and one manual check if needed. "
-                      "Multiple routes alone are normal. Do not infer a past event or cause without evidence. "
-                      "Do not give commands or claim to have changed settings.",
+            "model": model, "stream": False, "options": {"num_predict": 150, "temperature": 0},
+            "system": INSTRUCTION,
             "prompt": json.dumps(facts),
         })
         client.request("POST", "/api/generate", body, {"Content-Type": "application/json"})
@@ -79,14 +84,50 @@ def explain(facts):
             raise ValueError("The model returned no completed explanation.")
         return answer.strip()[:3000]
     except (HTTPException, OSError, ValueError) as exc:
-        return f"Explanation unavailable ({exc}). Smart Scan needs Ollama running locally with {MODEL} installed."
+        return f"Explanation unavailable ({exc}). Smart Scan needs Ollama running locally with {model} installed."
     finally:
         client.close()
 
 
-def scan_result(smart=False, recent_changes=()):
+def explain_online(facts, model, key):
+    key = (key or os.environ.get("OPENAI_API_KEY", "")).strip()
+    if not key:
+        return "Explanation unavailable. Supply an OpenAI API key for this session."
+    if not key.isascii() or any(ord(c) < 33 or ord(c) > 126 for c in key):
+        return "Explanation unavailable. Check the API key for spaces or invalid characters."
+    client = HTTPSConnection("api.openai.com", timeout=30)
+    try:
+        body = {"model": model, "store": False, "max_completion_tokens": 360,
+                "messages": [{"role": "system", "content": INSTRUCTION},
+                             {"role": "user", "content": json.dumps(facts)}]}
+        client.request("POST", "/v1/chat/completions", json.dumps(body),
+                       {"Content-Type": "application/json", "Authorization": "Bearer " + key})
+        response = client.getresponse()
+        if response.status != 200:
+            hints = {401: "Check your API key.", 403: "Check model access.",
+                     404: "Check the model name.", 429: "Check API quota or retry later."}
+            return f"Explanation unavailable (OpenAI HTTP {response.status}). " + hints.get(
+                response.status, "Check API availability and model compatibility.")
+        doc = json.loads(response.read(65537))
+        answer = doc["choices"][0]["message"]["content"]
+        if not isinstance(answer, str) or not answer.strip():
+            raise ValueError("Empty response")
+        return answer.strip()[:3000]
+    except (OSError, HTTPException, ValueError, TypeError, KeyError, IndexError):
+        return "Explanation unavailable. Check Internet connectivity and the selected OpenAI model."
+    finally:
+        client.close()
+
+
+def scan_result(smart=False, recent_changes=(), *, model=None, api_key=None):
     title, report, facts = scan()
-    if smart:
+    if smart in (True, "local", "online"):
         facts["recent_observed_changes"] = list(recent_changes)
-        report += "\n\nSmart Scan · local AI\n" + explain(facts)
+        if smart == "online":
+            label = "OpenAI online"
+            answer = explain_online(facts, model or ONLINE_MODEL, api_key)
+        else:
+            label = "local Ollama"
+            answer = explain(facts, model or MODEL)
+        report += f"\n\nSmart Scan · {label}\n{answer}"
     return title, report

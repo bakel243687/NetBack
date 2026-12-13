@@ -11,7 +11,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 
-from .scan import scan_result
+from .scan import MODEL, ONLINE_MODEL, scan_result
 from .activity import changes
 from .collector import collect, load_policy, output, parse_resolvers, validate_policy
 from .history import History
@@ -90,12 +90,26 @@ class Desktop:
         controls.pack(fill="x", pady=10)
         scan_button = ttk.Button(controls, text="Scan network", command=self.start_scan)
         scan_button.pack(side="left")
-        self.smart = tk.BooleanVar(value=False)
-        smart_button = ttk.Checkbutton(controls, text="Smart Scan (local AI)", variable=self.smart)
-        smart_button.pack(side="left", padx=8)
-        self.buttons.extend([scan_button, smart_button])
+        ttk.Label(controls, text="Smart Scan").pack(side="left", padx=(10,4))
+        self.providers = {"Off": "off", "Local · Ollama": "local", "Online · OpenAI": "online"}
+        self.provider = ttk.Combobox(controls, values=list(self.providers), state="readonly", width=18)
+        self.provider.current(0)
+        self.provider.pack(side="left")
+        self.model_names = {"local": tk.StringVar(value=MODEL), "online": tk.StringVar(value=ONLINE_MODEL)}
+        self.key = tk.StringVar()
+        self.ai_options = ttk.Frame(home)
+        self.model_entry = ttk.Entry(self.ai_options, width=22)
+        ttk.Label(self.ai_options, text="Model").pack(side="left")
+        self.model_entry.pack(side="left", padx=4)
+        self.online_options = ttk.Frame(self.ai_options)
+        ttk.Label(self.online_options, text="API key").pack(side="left")
+        ttk.Entry(self.online_options, textvariable=self.key, show="*", width=24).pack(side="left", padx=4)
+        self.ai_note = ttk.Label(home, wraplength=650)
+        self.provider.bind("<<ComboboxSelected>>", lambda _: self.show_ai_options())
+        self.buttons.append(scan_button)
         controls = ttk.Frame(home)
         controls.pack(fill="x", pady=(0, 8))
+        self.repair_controls = controls
         for name, action, apply in [("Check trusted profile", "diagnose", False), ("Preview repair", "repair", False),
                                     ("Apply repair", "repair", True), ("Preview DNS trial", "trial", False),
                                     ("Apply DNS trial", "trial", True)]:
@@ -223,15 +237,30 @@ class Desktop:
         for button in self.profile_buttons:
             button.state(["!disabled"] if settings_path().is_file() else ["disabled"])
 
+    def show_ai_options(self):
+        mode = self.providers[self.provider.get()]
+        self.ai_options.pack_forget()
+        self.ai_note.pack_forget()
+        self.online_options.pack_forget()
+        if mode != "off":
+            self.model_entry.configure(textvariable=self.model_names[mode])
+            self.ai_options.pack(before=self.repair_controls, fill="x", pady=(0, 4))
+            if mode == "online":
+                self.online_options.pack(side="left", padx=6)
+                self.ai_note.configure(text="Scanning sends counts, check results and recent event types to OpenAI. API charges may apply.")
+                self.ai_note.pack(before=self.repair_controls, anchor="w", pady=(0, 6))
+
     def start_scan(self):
-        smart = self.smart.get()
+        smart = self.providers[self.provider.get()]
+        model = self.model_names[smart].get().strip() if smart != "off" else None
+        key = self.key.get() if smart == "online" else None
         recent = tuple(self.recent_changes)
         def show(result):
             title, text = result
             self.result.set(title)
             self.replace(self.details, text)
             self.log(title + ".")
-        self.task("Checking IPv4 connectivity and DNS…", lambda: scan_result(smart, recent), show)
+        self.task("Checking IPv4 connectivity and DNS…", lambda: scan_result(smart, recent, model=model, api_key=key), show)
 
     def replay(self):
         path = filedialog.askopenfilename(title="Replay a saved observation", filetypes=[("JSON capture", "*.json")])

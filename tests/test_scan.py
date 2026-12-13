@@ -40,3 +40,36 @@ class ScanTests(unittest.TestCase):
         self.assertIn("adapter disappeared", body["prompt"])
         self.assertNotIn("eth0", body["prompt"])
         self.assertNotIn("10.0.0.1", body["prompt"])
+
+    def test_online_sends_only_aggregate_facts_to_openai(self):
+        with patch("netback.scan.HTTPSConnection") as api, patch("netback.scan.HTTPConnection") as local:
+            response = api.return_value.getresponse.return_value
+            response.status = 200
+            response.read.return_value = b'{"choices":[{"message":{"content":"TCP passed."}}]}'
+            _, report = scan_result("online", model="chosen", api_key="test-key")
+            method, path, payload, headers = api.return_value.request.call_args.args
+            local.assert_not_called()
+        api.assert_called_once_with("api.openai.com", timeout=30)
+        self.assertEqual((method, path), ("POST", "/v1/chat/completions"))
+        self.assertEqual(headers["Authorization"], "Bearer test-key")
+        self.assertEqual(json.loads(payload)["model"], "chosen")
+        self.assertNotIn("eth0", payload)
+        self.assertNotIn("10.0.0.1", payload)
+        self.assertIn("TCP passed.", report)
+        self.assertNotIn("test-key", report)
+
+    def test_missing_key_and_off_never_contact_online_api(self):
+        with patch.dict("os.environ", {"OPENAI_API_KEY": ""}), patch("netback.scan.HTTPSConnection") as api:
+            _, report = scan_result("online")
+            self.assertIn("Supply an OpenAI API key", report)
+            _, report = scan_result("off")
+            self.assertNotIn("Smart Scan", report)
+            api.assert_not_called()
+
+    def test_online_failure_retains_results(self):
+        with patch("netback.scan.HTTPSConnection") as api, patch("netback.scan.HTTPConnection") as local:
+            api.return_value.getresponse.return_value.status = 401
+            title, report = scan_result("online", api_key="test-key")
+            self.assertIn("passed", title)
+            self.assertIn("Check your API key", report)
+            local.assert_not_called()

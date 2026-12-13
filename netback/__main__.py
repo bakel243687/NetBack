@@ -1,4 +1,6 @@
 import argparse
+import getpass
+import os
 import json
 import re
 from dataclasses import asdict
@@ -19,7 +21,9 @@ def main():
     cli = argparse.ArgumentParser(description="NetBack · local IPv4 network recovery")
     commands = cli.add_subparsers(dest="command", required=True)
     scan = commands.add_parser("scan", help="check system IPv4 connectivity and DNS without setup")
-    scan.add_argument("--smart", action="store_true", help="add an optional local Ollama explanation")
+    scan.add_argument("--smart", nargs="?", const="local", choices=["off", "local", "online"], default="off",
+                      help="explain locally with Ollama or send aggregate findings to the OpenAI API")
+    scan.add_argument("--model", help="override the Ollama or OpenAI model for this scan")
     commands.add_parser("gui", help="open the desktop app")
     commands.add_parser("setup", help="remember a trusted wired connection")
     listing = commands.add_parser("interfaces", help="list interfaces, addresses, and default routes")
@@ -53,7 +57,12 @@ def main():
     try:
         if args.command == "scan":
             from .scan import scan_result
-            print(*scan_result(args.smart), sep="\n")
+            if args.model and args.smart == "off":
+                cli.error("--model requires --smart local or --smart online")
+            key = None
+            if args.smart == "online" and not os.getenv("OPENAI_API_KEY") and sys.stdin.isatty():
+                key = getpass.getpass("OpenAI API key (hidden, session only): ")
+            print(*scan_result(args.smart, model=args.model, api_key=key), sep="\n")
             return
         if args.command == "gui":
             from .gui import main as open_desktop

@@ -1,3 +1,5 @@
+Alpha 7: 36 automated tests passed. Packaged GUI and CLI dispatched off, local and online selections in a smoke test with simulated responses. No paid API request was made.
+
 Alpha 6: 33 automated tests passed. Packaged GUI on a virtual X display launched with empty configuration and successfully invoked the scan using simulated observations. Model response and offline handling used test doubles. Live model inference and Ubuntu VM acceptance remain pending.
 
 Alpha 5.1 update: 30 automated tests passed. Setup tests also passed against the extracted Debian package, including enrollment with the three DNS servers from the Ubuntu report. Live validation on that guest remains pending.
